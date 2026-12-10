@@ -143,9 +143,16 @@ fun PlayerScreen(
             undo.show(removedText, viewModel.removeInaccessible(book.id))
             close()
         }
-        // Opaca: debajo está la pantalla anterior, que se ve al bajarla.
+        // Opaca: debajo está la pantalla anterior, que se ve al bajarla. Los toques en lo que no
+        // es un botón (título, autor, márgenes) se quedan aquí: no llegan a la pantalla de debajo.
         CompositionLocalProvider(LocalPlayerSlide provides slide) {
-        Box(Modifier.fillMaxSize().graphicsLayer { translationY = slide.offset }.background(LectorTheme.colors.background)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = slide.offset }
+                .background(LectorTheme.colors.background)
+                .pointerInput(Unit) {},
+        ) {
         if (landscape) {
             when {
                 np != null -> LandscapePlayer(

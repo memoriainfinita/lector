@@ -349,6 +349,13 @@ class BookEngine(
         return timeline.segments.getOrNull(timeline.segmentIndexAt(position()))?.endMs
     }
 
+    /** Fin del tramo siguiente al que suena, en ms del libro; null si es el último. */
+    fun nextSegmentEnd(): Long? {
+        if (!loaded) return null
+        val i = timeline.segmentIndexAt(position()).takeIf { it >= 0 } ?: return null
+        return timeline.segments.getOrNull(i + 1)?.endMs
+    }
+
     private suspend fun previousBookmark() {
         val b = book ?: return
         val marks = db.bookmarks().ofKind(b.id, BookmarkKind.NORMAL).mapNotNull { m ->

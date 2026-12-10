@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.Scene
@@ -30,9 +31,13 @@ internal data class ListeningScene(
     override val entries: List<NavEntry<NavKey>> = listOf(below, listening)
     override val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
-            below.Content()
-            // El minirreproductor ya está en su sitio mientras Escuchando baja.
-            Box(Modifier.align(Alignment.BottomCenter)) { LocalListeningUnderlay.current() }
+            // Tapado por Escuchando: TalkBack no lo recorre.
+            val covered = LocalListeningCovers.current
+            Box(if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+                below.Content()
+                // El minirreproductor ya está en su sitio mientras Escuchando baja.
+                Box(Modifier.align(Alignment.BottomCenter)) { LocalListeningUnderlay.current() }
+            }
             listening.Content()
         }
     }
@@ -51,6 +56,9 @@ internal data class ListeningScene(
 
 /** Lo que va entre la pantalla anterior y Escuchando: el minirreproductor, si hay sesión. */
 internal val LocalListeningUnderlay = compositionLocalOf<@Composable () -> Unit> { {} }
+
+/** Escuchando abierta, quieta y arriba del todo: tapa entera la pantalla de debajo. */
+internal val LocalListeningCovers = compositionLocalOf { false }
 
 /** Escuchando arriba con algo debajo: [ListeningScene]. Lo demás, una pantalla sola. */
 internal class ListeningSceneStrategy : SceneStrategy<NavKey> {

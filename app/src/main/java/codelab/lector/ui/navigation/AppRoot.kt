@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,11 +101,12 @@ private enum class StartMode { LOADING, ONBOARDING_PERMISSION, ONBOARDING_FOLDER
 
 /**
  * Raíz de la app: primer arranque (sin permiso o sin carpetas) o las pestañas.
- * [openPlayer] llega desde la notificación y el widget: abre Escuchando. [onReady]: la primera
- * pantalla ya tiene su contenido (quita la pantalla de inicio).
+ * [openPlayer] llega desde la notificación y el widget: abre Escuchando. [startWithPlayer]: la
+ * app arranca en frío desde ellos y Escuchando ya está abierta. [onReady]: la primera pantalla ya
+ * tiene su contenido (quita la pantalla de inicio).
  */
 @Composable
-fun AppRoot(openPlayer: Flow<Unit>, onReady: () -> Unit = {}) {
+fun AppRoot(openPlayer: Flow<Unit>, startWithPlayer: Boolean = false, onReady: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.container
     var mode by rememberSaveable { mutableStateOf(StartMode.LOADING) }
@@ -139,7 +141,7 @@ fun AppRoot(openPlayer: Flow<Unit>, onReady: () -> Unit = {}) {
                         onFinished = { mode = StartMode.MAIN },
                     )
                 }
-                StartMode.MAIN -> MainScreen(openPlayer, onReady)
+                StartMode.MAIN -> MainScreen(openPlayer, startWithPlayer, onReady)
             }
         }
     }
@@ -170,9 +172,9 @@ private fun Onboarding(withPermission: Boolean, onGranted: () -> Unit, onFinishe
 }
 
 @Composable
-private fun MainScreen(openPlayer: Flow<Unit>, onReady: () -> Unit) {
+private fun MainScreen(openPlayer: Flow<Unit>, startWithPlayer: Boolean, onReady: () -> Unit) {
     val app = LocalContext.current.container
-    val state = rememberNavigationState()
+    val state = rememberNavigationState(startWithPlayer)
     val navigator = remember(state) { Navigator(state) }
     // Movimiento de Escuchando, compartido con el minirreproductor. Al terminar de bajar, sale de la pila.
     val slide = rememberPlayerSlide(onClosed = { if (state.top == ListeningRoute) navigator.goBack() })
@@ -241,9 +243,18 @@ private fun MainScreen(openPlayer: Flow<Unit>, onReady: () -> Unit) {
     // Al cerrar Escuchando, el minirreproductor ya se veía debajo de ella: entra sin fundido.
     var previousTop by remember { mutableStateOf<NavKey?>(null) }
     val fromPlayer = previousTop == ListeningRoute
-    SideEffect { previousTop = state.top }
+    // Se veía justo antes de abrir Escuchando. Si no (arranque desde la notificación, sesión que
+    // empieza con Escuchando ya arriba), no hay nada que mantener encima mientras llega el de debajo.
+    val miniBeforePlayer = remember { booleanArrayOf(false) }
+    SideEffect {
+        previousTop = state.top
+        if (state.top != ListeningRoute) miniBeforePlayer[0] = showMini
+    }
+    // Solo cambia al abrirse del todo o al empezar a bajar, no en cada fotograma del movimiento.
+    val playerCovers by remember(slide) { derivedStateOf { slide.isOpen } }
     Box(Modifier.fillMaxSize().onSizeChanged { slide.height = it.height.toFloat() }) {
         CompositionLocalProvider(
+            LocalListeningCovers provides playerCovers,
             LocalBottomInset provides if (miniSpace) MiniPlayerHeight else 0.dp,
             LocalListeningUnderlay provides {
                 if (session) {
@@ -266,7 +277,7 @@ private fun MainScreen(openPlayer: Flow<Unit>, onReady: () -> Unit) {
         // Al abrir Escuchando, se queda hasta que está el de debajo y se va sin fundido.
         val toPlayer = state.top == ListeningRoute
         androidx.compose.animation.AnimatedVisibility(
-            showMini || slide.fromMini || (toPlayer && session && !underlayShown),
+            showMini || slide.fromMini || (toPlayer && miniBeforePlayer[0] && !underlayShown),
             Modifier.align(Alignment.BottomCenter),
             enter = if (fromPlayer) EnterTransition.None else fadeIn(),
             exit = if (toPlayer) ExitTransition.None else fadeOut(),

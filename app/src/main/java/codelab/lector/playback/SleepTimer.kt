@@ -47,7 +47,8 @@ class SleepStateHolder {
 
 /**
  * Pausa diferida (design.md › Pausa diferida). Cuenta solo mientras suena; una pausa devuelve el
- * temporizador a la duración completa. Fundido del volumen del reproductor en los últimos 10 s.
+ * temporizador a la duración completa. Fundido del volumen del reproductor en los últimos 10 s;
+ * con "Seguir si muevo el móvil", moverlo durante el fundido lo anula.
  */
 class SleepTimer(
     context: Context,
@@ -70,6 +71,8 @@ class SleepTimer(
     private var lastTick = 0L
     private var pausing = false
     private val motion = MotionResume(context)
+    /** El acelerómetro vigila el fundido: un movimiento lo anula sin llegar a pausar. */
+    private var fadeWatch = false
 
     init {
         exo.addListener(this)
@@ -86,13 +89,13 @@ class SleepTimer(
     fun cancel() {
         mode = null
         chapterEnd = null
-        motion.stop()
+        stopMotion()
         exo.volume = 1f
         update()
     }
 
     private fun arm(newMode: Mode, duration: Long, auto: Boolean) {
-        motion.stop()
+        stopMotion()
         mode = newMode
         durationMs = duration
         remainingMs = duration
@@ -104,7 +107,7 @@ class SleepTimer(
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (playWhenReady) {
-            motion.stop()
+            stopMotion()
             if (mode == null && prefs.sleepAuto && inWindow(LocalTime.now(), prefs.sleepFrom, prefs.sleepTo)) {
                 arm(Mode.TIMER, prefs.sleepAutoMinutes * 60_000L, auto = true)
             }
@@ -114,6 +117,8 @@ class SleepTimer(
             chapterEnd = null
             exo.volume = 1f
         }
+        // Pausada a mano durante el fundido: ya no hay fundido que vigilar.
+        if (!playWhenReady && !pausing && fadeWatch) stopMotion()
         update()
     }
 
@@ -122,10 +127,12 @@ class SleepTimer(
     /**
      * Archivo terminado sonando mientras se espera el final del tramo: pausa ya. El motor salta
      * después a la posición guardada del siguiente ("Siguiente archivo desde su posición"), y ese
-     * salto no debe confundirse con uno del usuario.
+     * salto no debe confundirse con uno del usuario. Si el tramo esperado es el que empieza (el
+     * movimiento anuló el fundido y se espera el final del siguiente), sigue sonando.
      */
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-        if (chapterEnd != null && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) fire()
+        val end = chapterEnd ?: return
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && engine.currentSegmentEnd() != end) fire()
     }
 
     /** Un salto cambia de tramo: se espera el final del nuevo. */
@@ -171,7 +178,39 @@ class SleepTimer(
         // Con "Alargar", cumplir el tiempo no pausa: el fundido es el del final del capítulo.
         val willPause = !(mode == Mode.TIMER && chapterEnd == null && prefs.sleepExtend)
         exo.volume = if (willPause) (left.toFloat() / FadeMs).coerceIn(0f, 1f) else 1f
+        val fading = willPause && left < FadeMs
+        if (fading && !fadeWatch && prefs.sleepMotionResume) {
+            fadeWatch = true
+            motion.start(::keepPlaying)
+        } else if (!fading && fadeWatch) {
+            // Un salto lo ha sacado del fundido.
+            stopMotion()
+        }
         publish()
+    }
+
+    /**
+     * Movimiento durante el fundido: vuelve el volumen y no pausa. El temporizador cuenta otra vez
+     * entero; al terminar el capítulo, se espera el final del siguiente (en el último, el libro
+     * termina solo).
+     */
+    private fun keepPlaying() {
+        fadeWatch = false
+        when (mode) {
+            Mode.TIMER -> arm(Mode.TIMER, durationMs, auto)
+            Mode.CHAPTER_END -> {
+                val next = engine.nextSegmentEnd() ?: return cancel()
+                chapterEnd = next
+                exo.volume = 1f
+                update()
+            }
+            null -> Unit
+        }
+    }
+
+    private fun stopMotion() {
+        fadeWatch = false
+        motion.stop()
     }
 
     /** Tiempo real hasta el final del tramo esperado, según la velocidad. */
@@ -187,6 +226,7 @@ class SleepTimer(
         val wasAuto = auto
         mode = null
         chapterEnd = null
+        stopMotion()
         pausing = true
         exo.pause()
         pausing = false
@@ -220,7 +260,7 @@ class SleepTimer(
 
     fun release() {
         loop?.cancel()
-        motion.stop()
+        stopMotion()
         exo.removeListener(this)
         holder.publish(SleepState())
     }
@@ -236,7 +276,7 @@ fun inWindow(now: LocalTime, from: LocalTime, to: LocalTime): Boolean =
     if (from <= to) now >= from && now < to else now >= from || now < to
 
 /**
- * Seguir si muevo el móvil: 30 s tras la pausa diferida, con el acelerómetro. Un bloqueo de
+ * Seguir si muevo el móvil: durante el fundido y 30 s tras la pausa diferida, con el acelerómetro. Un bloqueo de
  * activación parcial mantiene la CPU despierta para recibirlo con la pantalla apagada.
  */
 private class MotionResume(context: Context) : SensorEventListener {

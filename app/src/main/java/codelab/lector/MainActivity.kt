@@ -34,13 +34,15 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen().setKeepOnScreenCondition { !ready && SystemClock.uptimeMillis() - started < SplashMaxMs }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handle(intent)
+        // Arranque en frío desde la notificación o el widget: la pila empieza ya con Escuchando, sin
+        // un fotograma de la Biblioteca (y su minirreproductor) antes de que suba.
+        val startWithPlayer = savedInstanceState == null && intent?.action == ACTION_OPEN_PLAYER
         val appearance = container.appearance
         setContent {
             val settings by appearance.settings.collectAsStateWithLifecycle(AppearanceSettings())
             LectorTheme(settings) {
                 SystemBars()
-                AppRoot(openPlayer.receiveAsFlow(), onReady = { ready = true })
+                AppRoot(openPlayer.receiveAsFlow(), startWithPlayer, onReady = { ready = true })
             }
         }
     }

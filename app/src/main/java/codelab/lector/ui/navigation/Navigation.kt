@@ -14,9 +14,12 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 
+/** [withPlayer]: la pila empieza con Escuchando sobre la Biblioteca (solo la primera vez: luego se restaura). */
 @Composable
-fun rememberNavigationState(): NavigationState {
-    val stack = rememberNavBackStack(LibraryRoute)
+fun rememberNavigationState(withPlayer: Boolean = false): NavigationState {
+    // Una sola llamada en los dos casos: al girar, la pila se restaura desde la misma posición.
+    val start: Array<NavKey> = if (withPlayer) arrayOf(LibraryRoute, ListeningRoute) else arrayOf(LibraryRoute)
+    val stack = rememberNavBackStack(*start)
     return remember { NavigationState(stack) }
 }
 
