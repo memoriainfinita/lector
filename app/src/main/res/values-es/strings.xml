@@ -247,6 +247,10 @@
     <string name="permissions">Permisos</string>
     <string name="about">Acerca de</string>
     <string name="about_version">lector %1$s</string>
+    <string name="tolle_lege_translation">Toma y lee.</string>
+    <string name="tolle_lege_author">Agustín de Hipona</string>
+    <string name="tolle_lege_work">Confesiones</string>
+    <string name="tolle_lege_replay">Volver a pasar las páginas</string>
     <string name="theme_change_by_time">Cambiar por hora</string>
     <string name="light_at">Claro a las</string>
     <string name="dark_at">Oscuro a las</string>

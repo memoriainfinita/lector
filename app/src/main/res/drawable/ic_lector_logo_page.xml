@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Right page of ic_lector_logo alone, same frame: the pages that turn in "Tolle, lege". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group
+        android:translateX="-18"
+        android:translateY="-20">
+        <path
+            android:fillColor="#EDE3D1"
+            android:pathData="M54.00,36.75C58.77,34.69 64.17,33.44 70.25,33.00V47.00L73.50,44.00L76.75,47.00V32.83C79.08,32.87 81.49,33.01 84.00,33.25V71.25C72.00,70.09 62.10,71.25 54.00,74.75Z" />
+    </group>
+</vector>

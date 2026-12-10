@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -33,6 +35,33 @@ private val RewindPresets = listOf(0f, 2f, 3f, 5f, 10f)
 
 private enum class Picker { REWIND, NEW_BOOK_SPEED }
 
+/** Siete toques seguidos en Acerca de, con menos de un segundo entre uno y otro, abren "Tolle, lege". */
+private class AboutTaps {
+    private var count = 0
+    private var last = 0L
+    var open by mutableStateOf(false)
+        private set
+
+    fun tap() {
+        val now = SystemClock.uptimeMillis()
+        count = if (now - last <= TapGapMs) count + 1 else 1
+        last = now
+        if (count >= Taps) {
+            count = 0
+            open = true
+        }
+    }
+
+    fun close() {
+        open = false
+    }
+
+    private companion object {
+        const val Taps = 7
+        const val TapGapMs = 1_000L
+    }
+}
+
 /**
  * Ajustes (lienzo "Ajustes"). Las filas de funciones que aún no existen salen atenuadas e inactivas
  * (design.md › Pantallas › Ajustes).
@@ -57,6 +86,7 @@ fun SettingsScreen(
     val scan by viewModel.scan.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     var picker by remember { mutableStateOf<Picker?>(null) }
+    val aboutTaps = remember { AboutTaps() }
     val seconds = { v: Float -> context.getString(R.string.seconds_value, v.toInt()) }
 
     SettingsPage(stringResource(R.string.settings), onBack) {
@@ -138,8 +168,15 @@ fun SettingsScreen(
         SectionHeader(stringResource(R.string.settings_system))
         LinkRow(stringResource(R.string.keep_screen_off), { openBatterySettings(context) }, note = stringResource(R.string.keep_screen_off_note))
         LinkRow(stringResource(R.string.permissions), { openAppDetails(context) })
-        SettingRow(stringResource(R.string.about), note = stringResource(R.string.about_version, appVersion(context)))
+        // Sin efecto al tocar ni rol de botón: el secreto no se anuncia (design.md › Acerca de).
+        SettingRow(
+            stringResource(R.string.about),
+            modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = aboutTaps::tap),
+            note = stringResource(R.string.about_version, appVersion(context)),
+        )
     }
+
+    if (aboutTaps.open) TolleLegeSheet(onDismiss = aboutTaps::close)
 
     when (picker) {
         Picker.REWIND -> ValuePickerSheet(

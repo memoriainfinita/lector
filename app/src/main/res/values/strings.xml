@@ -248,6 +248,10 @@
     <string name="permissions">Permissions</string>
     <string name="about">About</string>
     <string name="about_version">lector %1$s</string>
+    <string name="tolle_lege_translation">Take up and read.</string>
+    <string name="tolle_lege_author">Augustine of Hippo</string>
+    <string name="tolle_lege_work">Confessions</string>
+    <string name="tolle_lege_replay">Turn the pages again</string>
     <string name="theme_change_by_time">Change by time</string>
     <string name="light_at">Light at</string>
     <string name="dark_at">Dark at</string>
