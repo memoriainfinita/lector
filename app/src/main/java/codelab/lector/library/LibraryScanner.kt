@@ -55,7 +55,12 @@ class LibraryScanner(
 ) {
     private val _state = MutableStateFlow(ScanState())
     val state: StateFlow<ScanState> = _state.asStateFlow()
+    private val lock = Any()
     private var job: Job? = null
+    /** La que espera a que termine la que corre, y cómo será. */
+    private var next: Job? = null
+    private var nextFull = false
+    private var nextQuiet = true
     private val readers = Semaphore(4)
     /** Un mp4 largo (15 h) ocupa 10–60 MB al leer su índice: de uno en uno, o varios agotan la memoria. */
     private val bigReaders = Semaphore(1)
@@ -65,16 +70,45 @@ class LibraryScanner(
      * Devuelve el trabajo en curso (el que ya corría, si lo había) para esperar a que termine.
      * [quiet]: solo la línea de progreso. Pedir uno no discreto con otro en curso lo hace visible.
      */
-    fun start(full: Boolean = false, quiet: Boolean = false): Job {
+    fun start(full: Boolean = false, quiet: Boolean = false): Job = synchronized(lock) {
         job?.takeIf { it.isActive }?.let { running ->
             if (!quiet) _state.update { it.copy(quiet = false) }
             return running
         }
-        return scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) {
             runCatching { scan(full, quiet) }.onFailure { e ->
                 _state.update { it.copy(running = false, currentFolder = null, error = e.message ?: e.toString()) }
             }
         }.also { job = it }
+    }
+
+    /**
+     * Para lo que la búsqueda en curso ya no vería (carpetas, clases, correcciones, una completa): espera a que
+     * termine y lanza otra. Sin ninguna en curso, como [start]. Las que se piden mientras tanto son una sola,
+     * completa o visible si alguna lo era. El trabajo devuelto termina con la búsqueda nueva.
+     */
+    fun startAfterCurrent(full: Boolean = false, quiet: Boolean = false): Job = synchronized(lock) {
+        val waiting = next
+        if (waiting == null && job?.isActive != true) return start(full, quiet)
+        if (!quiet) _state.update { it.copy(quiet = false) }
+        nextFull = nextFull || full
+        nextQuiet = nextQuiet && quiet
+        waiting ?: scope.launch(Dispatchers.IO) {
+            while (true) {
+                // Otra puede haber empezado entre medias: se espera también, o la completa se perdería.
+                val running = synchronized(lock) { job?.takeIf { it.isActive } } ?: break
+                running.join()
+            }
+            startNext().join()
+        }.also { next = it }
+    }
+
+    private fun startNext(): Job = synchronized(lock) {
+        val (full, quiet) = nextFull to nextQuiet
+        next = null
+        nextFull = false
+        nextQuiet = true
+        start(full, quiet)
     }
 
     private suspend fun scan(full: Boolean, quiet: Boolean) {

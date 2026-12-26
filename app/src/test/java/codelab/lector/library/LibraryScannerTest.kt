@@ -5,22 +5,29 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import codelab.lector.data.db.Book
 import codelab.lector.data.db.Bookmark
 import codelab.lector.data.db.FileMeta
+import codelab.lector.data.db.FolderRule
 import codelab.lector.data.db.LectorDatabase
 import codelab.lector.data.db.LectorDatabase_Impl
 import codelab.lector.data.db.LibraryFolder
+import codelab.lector.data.db.OnFinish
 import codelab.lector.data.db.SegmentPosition
+import codelab.lector.data.db.WorkUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /** El escaneo entero sobre carpetas de verdad, con un lector que da 1 s por byte. */
 class LibraryScannerTest {
@@ -31,11 +38,23 @@ class LibraryScannerTest {
     private lateinit var root: File
     private lateinit var scanner: LibraryScanner
 
+    /** Con [gate], la lectura espera a que se abra; [reading] avisa de que ha empezado. */
+    private var gate: CompletableDeferred<Unit>? = null
+    private val reading = CompletableDeferred<Unit>()
+    private val reads = AtomicInteger()
+
     private val reader = object : MetadataReader {
-        override suspend fun read(file: File) = FileMeta(
-            path = file.invariantSeparatorsPath, sizeBytes = file.length(), modifiedAt = file.lastModified(),
-            durationMs = file.length() * 1_000, readVersion = MetaReadVersion,
-        )
+        override suspend fun read(file: File): FileMeta {
+            reads.incrementAndGet()
+            gate?.let {
+                reading.complete(Unit)
+                it.await()
+            }
+            return FileMeta(
+                path = file.invariantSeparatorsPath, sizeBytes = file.length(), modifiedAt = file.lastModified(),
+                durationMs = file.length() * 1_000, readVersion = MetaReadVersion,
+            )
+        }
 
         override suspend fun artwork(file: File): ByteArray? = null
     }
@@ -79,6 +98,39 @@ class LibraryScannerTest {
         assertEquals(file to 5_000L, book.positionFile to book.positionMs)
         assertEquals(file, db.bookmarks().get("m")?.file)
         assertEquals(listOf(file to 9_000L), db.segmentPositions().forBook(id).map { it.file to it.positionMs })
+    }
+
+    @Test
+    fun aFolderClassSetDuringAScanIsApplied() = runBlocking {
+        audio("Charlas/01.mp3", 100)
+        audio("Charlas/02.mp3", 200)
+        db.folders().addFolder(LibraryFolder(root.invariantSeparatorsPath))
+        gate = CompletableDeferred()
+        scanner.start(quiet = true)
+        reading.await()
+        db.folders().setRule(FolderRule("${root.invariantSeparatorsPath}/Charlas", WorkUnit.FILE, OnFinish.MARK_FINISHED))
+        val asked = scanner.startAfterCurrent()
+        gate!!.complete(Unit)
+        asked.join()
+        assertEquals(2, db.books().all().size)
+    }
+
+    @Test
+    fun scansAskedForDuringAnotherBecomeOneFullIfAnyWas() = runBlocking {
+        audio("Libro/01.mp3", 100)
+        audio("Libro/02.mp3", 200)
+        db.folders().addFolder(LibraryFolder(root.invariantSeparatorsPath))
+        gate = CompletableDeferred()
+        scanner.start(quiet = true)
+        reading.await()
+        val full = scanner.startAfterCurrent(full = true, quiet = true)
+        val quick = scanner.startAfterCurrent()
+        assertSame(full, quick)
+        gate!!.complete(Unit)
+        quick.join()
+        // Dos lecturas de la primera y dos de la completa: la rápida no releería nada.
+        assertEquals(4, reads.get())
+        assertFalse(scanner.state.value.running)
     }
 
     @Test

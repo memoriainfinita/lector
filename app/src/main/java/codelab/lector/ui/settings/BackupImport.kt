@@ -118,7 +118,7 @@ class BackupImportFlow(private val app: AppContainer, private val scope: Corouti
                         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language))
                     }
                 }
-                if (result.corrections > 0) app.scanner.start(quiet = true)
+                if (result.corrections > 0) app.scanner.startAfterCurrent(quiet = true)
             }.fold({ ImportNote.MERGED }, { ImportNote.FAILED })
             _pending.value = null
         }

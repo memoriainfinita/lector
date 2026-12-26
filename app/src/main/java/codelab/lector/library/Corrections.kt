@@ -62,11 +62,7 @@ class LibraryCorrections(
         return id
     }
 
-    /** Una búsqueda en curso ya leyó las correcciones: se espera y se lanza otra. */
-    private suspend fun rescan() {
-        if (scanner.state.value.running) scanner.start().join()
-        scanner.start().join()
-    }
+    private suspend fun rescan() = scanner.startAfterCurrent().join()
 }
 
 /** Libro que tiene ahora el archivo [path] (ruta completa), con su ruta relativa dentro de él. */

@@ -112,7 +112,7 @@ class PlayerViewModel(private val app: AppContainer) : ViewModel() {
     /** "Volver a buscar": búsqueda completa y, si el libro vuelve a estar, se abre en pausa. */
     fun rescan(bookId: String) {
         viewModelScope.launch {
-            app.scanner.start(full = true).join()
+            app.scanner.startAfterCurrent(full = true).join()
             if (app.database.books().get(bookId)?.inaccessible == false) {
                 playback.clearError()
                 playback.open(bookId, play = false)

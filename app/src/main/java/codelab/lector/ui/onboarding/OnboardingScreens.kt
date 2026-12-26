@@ -213,10 +213,7 @@ class OnboardingFoldersViewModel(private val app: AppContainer, private val stor
             val current = dao.folders().map { it.path }
             (current - wanted.toSet()).forEach { dao.removeFolder(it) }
             (wanted - current.toSet()).forEach { dao.addFolder(LibraryFolder(it)) }
-            app.appScope.launch {
-                if (app.scanner.state.value.running) app.scanner.start().join()
-                app.scanner.start()
-            }
+            app.scanner.startAfterCurrent()
             onDone()
         }
     }

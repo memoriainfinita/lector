@@ -84,7 +84,7 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
     // Biblioteca
     /** "Volver a buscar libros": búsqueda completa, visible. */
     fun rescan() {
-        app.scanner.start(full = true)
+        app.scanner.startAfterCurrent(full = true)
     }
     fun setShowCovers(show: Boolean) = save { app.appearance.setShowCovers(show) }
 

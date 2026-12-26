@@ -74,7 +74,7 @@ class LibrarySettingsViewModel(private val app: AppContainer, storage: StorageRo
     }
 
     fun rescan() {
-        app.scanner.start(full = true)
+        app.scanner.startAfterCurrent(full = true)
     }
 
     val corrections: StateFlow<List<Correction>> =

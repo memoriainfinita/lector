@@ -156,7 +156,7 @@ class LibraryViewModel(private val app: AppContainer, private val storageRoots: 
         viewModelScope.launch {
             val rule = ruleToStore(path, folderClass, state.value.rules)
             if (rule == null) app.database.folders().clearRule(path) else app.database.folders().setRule(rule)
-            app.scanner.start()
+            app.scanner.startAfterCurrent()
         }
     }
 

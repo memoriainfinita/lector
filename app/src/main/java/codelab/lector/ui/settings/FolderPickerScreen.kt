@@ -117,8 +117,7 @@ class FolderPickerViewModel(private val app: AppContainer, val storage: StorageR
             val folders = app.database.folders()
             (current - next.toSet()).forEach { folders.removeFolder(it) }
             (next - current.toSet()).forEach { folders.addFolder(LibraryFolder(it)) }
-            if (app.scanner.state.value.running) app.scanner.start().join()
-            app.scanner.start()
+            app.scanner.startAfterCurrent()
         }
     }
 }
