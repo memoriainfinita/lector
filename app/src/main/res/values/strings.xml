@@ -333,7 +333,7 @@
     <string name="sleep_mark_pause">Mark where it paused</string>
     <string name="sleep_mark_pause_note">Only the last one per book</string>
     <string name="sleep_motion">Keep playing if I move the phone</string>
-    <string name="sleep_motion_note">Within 30 s after the pause</string>
+    <string name="sleep_motion_note">During the fade-out and within 30 s after the pause</string>
     <string name="sleep_auto_summary">%1$d min · automatic from %2$s to %3$s</string>
 
     <!-- Marcadores (design.md › Pantallas › Marcadores) -->

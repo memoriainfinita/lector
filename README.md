@@ -19,7 +19,7 @@ lector finds the books in the folders you choose. A book can be a folder, a sing
 - Grid of covers, with Continue listening on top. Pinch to change from 1 to 3 columns, or a list with covers
 - Filters (started, not started, finished), sort, and search inside the library
 - Folders view, and a class per folder to decide how its books are grouped
-- Join and Split to fix a book that was detected wrong, with Undo
+- Merge and Split to fix a book that was detected wrong, with Undo
 - Covers from the file, or from an image in the book's folder. Books without one get a typographic cover
 - Moved or renamed books keep their position and bookmarks
 

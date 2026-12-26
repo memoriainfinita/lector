@@ -332,7 +332,7 @@
     <string name="sleep_mark_pause">Marcar dónde se pausó</string>
     <string name="sleep_mark_pause_note">Solo el último por libro</string>
     <string name="sleep_motion">Seguir si muevo el móvil</string>
-    <string name="sleep_motion_note">En los 30 s tras la pausa</string>
+    <string name="sleep_motion_note">Durante el fundido y en los 30 s tras la pausa</string>
     <string name="sleep_auto_summary">%1$d min · automática de %2$s a %3$s</string>
 
     <!-- Marcadores (design.md › Pantallas › Marcadores) -->
