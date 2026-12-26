@@ -1,6 +1,7 @@
 package codelab.lector.playback
 
 import codelab.lector.data.db.Book
+import codelab.lector.data.db.playable
 import codelab.lector.data.db.FolderRule
 import codelab.lector.data.db.OnFinish
 import codelab.lector.data.db.WorkUnit
@@ -60,8 +61,8 @@ fun skipAmountMs(seconds: Int, speed: Float, divideBySpeed: Boolean): Long =
 fun previousBookmarkTarget(bookmarkPositions: List<Long>, bookMs: Long, thresholdMs: Long = BookTimeline.RestartThresholdMs): Long? =
     bookmarkPositions.filter { it < bookMs - thresholdMs }.maxOrNull()
 
-/** Siguiente libro: el que sigue por ruta en orden natural, saltando los inaccesibles y los de formato no admitido. */
+/** Siguiente libro: el que sigue por ruta en orden natural, entre los que se pueden reproducir. */
 fun nextBook(current: Book, all: List<Book>): Book? =
-    all.filter { !it.inaccessible && it.unsupportedFormat == null && it.id != current.id }
+    all.filter { it.playable && it.id != current.id }
         .sortedWith(compareBy(NaturalOrder) { it.path })
         .firstOrNull { NaturalOrder.compare(it.path, current.path) > 0 }

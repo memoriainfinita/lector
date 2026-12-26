@@ -51,6 +51,14 @@ class PlaybackRulesTest {
     }
 
     @Test
+    fun nextBookSkipsBooksRemovedFromTheLibrary() {
+        fun book(id: String, removed: Boolean = false) =
+            Book(id = id, identityKey = id, totalDurationMs = 1, path = "/a/Saga $id", title = id, addedAt = 0, speed = 1f, removed = removed)
+        val all = listOf(book("1"), book("2", removed = true), book("3"))
+        assertEquals("3", nextBook(all.first(), all)?.id)
+    }
+
+    @Test
     fun nextBookFollowsNaturalPathOrderAndSkipsInaccessible() {
         fun book(id: String, path: String, inaccessible: Boolean = false) =
             Book(id = id, identityKey = id, totalDurationMs = 1, path = path, title = id, addedAt = 0, speed = 1f, inaccessible = inaccessible)

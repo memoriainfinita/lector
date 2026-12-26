@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -395,7 +396,8 @@ class BookEngine(
 
     private suspend fun nextBook(play: Boolean) {
         val b = book ?: return
-        nextBook(b, db.books().all())?.let { open(it.id, play) }
+        // Solo los de las carpetas actuales de la biblioteca, como la Biblioteca.
+        nextBook(b, db.books().observeLibrary().first().map { it.book })?.let { open(it.id, play) }
     }
 
     // ---- Velocidad y sonido ----
