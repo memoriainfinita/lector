@@ -242,6 +242,12 @@ class ImportTest {
     }
 
     @Test
+    fun unknownDurationsDoNotMatch() {
+        val plan = planImport(backup(listOf(backupBook("absent", durationMs = 0))), listOf(book("a", durationMs = 0)), emptySet())
+        assertNull(plan.matches.single().local)
+    }
+
+    @Test
     fun combineTranslatesFileNamesToTheOnesHere() = runTest {
         db.books().upsert(book("a", identityKey = "sig-a"))
         db.books().upsertFiles(

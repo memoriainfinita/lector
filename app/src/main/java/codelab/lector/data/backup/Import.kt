@@ -68,8 +68,8 @@ data class ImportPlan(
 
 /**
  * Libro por firma; si no, por contenido ([contents]: id del libro de aquí → [contentKey]; la copia sin
- * tamaños no tiene); si no, por duración ±1 s entre los de aquí que no ha tomado ninguno, como la
- * reconciliación del escaneo. Cada libro de aquí corresponde a uno solo de la copia.
+ * tamaños no tiene); si no, por duración ±1 s, si las dos se conocen, entre los de aquí que no ha tomado
+ * ninguno, como la reconciliación del escaneo. Cada libro de aquí corresponde a uno solo de la copia.
  */
 fun planImport(backup: Backup, local: List<Book>, bookmarkIds: Set<String>, contents: Map<String, String> = emptyMap()): ImportPlan {
     val free = local.toMutableList()
@@ -81,7 +81,7 @@ fun planImport(backup: Backup, local: List<Book>, bookmarkIds: Set<String>, cont
     }
     val matches = backup.books.map { b ->
         val found = byIdentity[b] ?: byContent[b] ?: free
-            .filter { abs(it.totalDurationMs - b.durationMs) <= DurationToleranceMs }
+            .filter { b.durationMs > 0 && it.totalDurationMs > 0 && abs(it.totalDurationMs - b.durationMs) <= DurationToleranceMs }
             .minByOrNull { abs(it.totalDurationMs - b.durationMs) }
             ?.also { free.remove(it) }
         BookMatch(b, found)
