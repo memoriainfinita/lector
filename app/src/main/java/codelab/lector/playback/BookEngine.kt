@@ -15,11 +15,13 @@ import codelab.lector.data.db.BookmarkKind
 import codelab.lector.data.db.Bookmark
 import codelab.lector.data.db.LectorDatabase
 import codelab.lector.data.db.SegmentPosition
+import codelab.lector.data.db.playable
 import codelab.lector.data.settings.PlaybackSettings
 import codelab.lector.data.settings.PlaybackSettingsRepository
 import codelab.lector.library.CoverStore
 import codelab.lector.library.bookWithFile
 import codelab.lector.library.normalizePath
+import codelab.lector.library.remapFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -283,20 +285,42 @@ class BookEngine(
 
     /**
      * Tras una búsqueda: si el libro cargado ya no existe (unido, separado o reagrupado por cambio de
-     * clase), pasa al libro que tiene ahora su archivo, en el mismo punto y sonando si sonaba.
+     * clase), pasa al libro que tiene ahora su archivo, en el mismo punto y sonando si sonaba. Si existe
+     * pero su carpeta o sus archivos cambiaron de nombre, lo recarga igual.
      */
-    suspend fun followRegroup() {
+    suspend fun followScan() {
         val b = book ?: return
-        if (db.books().get(b.id) != null) return
+        val now = db.books().get(b.id)
+        if (now != null) return followFiles(now)
         val dir = baseDir
         val file = files.getOrNull(exo.currentMediaItemIndex)
         val to = if (dir != null && file != null) bookWithFile(db, normalizePath("${dir.path}/${file.relativePath}")) else null
         if (to == null) return drop()
         db.books().savePosition(to.bookId, to.relativePath, exo.currentPosition, System.currentTimeMillis())
+        reopen(to.bookId)
+    }
+
+    /** El libro cargado con otra ruta u otros archivos: con los antiguos no se podría seguir. */
+    private suspend fun followFiles(now: Book) {
+        if (!now.playable) return
+        val fs = db.books().files(now.id)
+        if (baseDirOf(now, fs) == baseDir && fs.map { it.relativePath } == files.map { it.relativePath }) return
+        val file = files.getOrNull(exo.currentMediaItemIndex)?.relativePath?.let { remapFiles(files, fs)[it] }
+        if (file != null) {
+            // En pausa, la guardada ya vale, salvo si se guardó con el nombre antiguo durante la búsqueda.
+            if (exo.playWhenReady) db.books().savePosition(now.id, file, exo.currentPosition, System.currentTimeMillis())
+            else if (fs.none { it.relativePath == now.positionFile }) {
+                db.books().movePosition(now.id, file, exo.currentPosition, now.positionUpdatedAt ?: System.currentTimeMillis())
+            }
+        }
+        reopen(now.id)
+    }
+
+    /** Vuelve a abrir el libro cargado desde la base, sin guardar antes la posición del reproductor. */
+    private suspend fun reopen(bookId: String) {
         val play = exo.playWhenReady
-        // Sin libro, open() no guarda la posición en el antiguo, que ya no existe.
         book = null
-        open(to.bookId, play)
+        open(bookId, play)
         if (book == null) drop()
     }
 

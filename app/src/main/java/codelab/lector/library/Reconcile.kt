@@ -165,6 +165,33 @@ fun normalizePath(path: String): String {
     return (if (path.startsWith("/")) "/" else "") + out.joinToString("/")
 }
 
+/**
+ * Dónde están ahora los archivos de un libro: ruta relativa antigua → nueva. Sin entrada, el que ya no está.
+ * De más a menos seguro: misma ruta sin cambios; mismo tamaño y duración (renombrado); misma ruta y duración
+ * (etiquetas editadas); misma duración, si se conoce; misma ruta. La ruta sola va al final: al renumerar,
+ * "02.mp3" puede ser ahora otro archivo. Los iguales entre sí se emparejan en orden.
+ */
+fun remapFiles(old: List<BookFile>, new: List<BookFile>): Map<String, String> {
+    val left = old.toMutableList()
+    val free = new.toMutableList()
+    val out = mutableMapOf<String, String>()
+    fun pair(same: (BookFile, BookFile) -> Boolean) = left.removeAll { o ->
+        val n = free.firstOrNull { same(o, it) } ?: return@removeAll false
+        free.remove(n)
+        out[o.relativePath] = n.relativePath
+        true
+    }
+    fun samePath(o: BookFile, n: BookFile) = o.relativePath == n.relativePath
+    fun sizesKnown(o: BookFile, n: BookFile) = o.sizeBytes > 0 && n.sizeBytes > 0
+    fun sameDuration(o: BookFile, n: BookFile) = abs(o.durationMs - n.durationMs) <= DurationToleranceMs
+    pair { o, n -> samePath(o, n) && if (sizesKnown(o, n)) o.sizeBytes == n.sizeBytes else sameDuration(o, n) }
+    pair { o, n -> sizesKnown(o, n) && o.sizeBytes == n.sizeBytes && sameDuration(o, n) }
+    pair { o, n -> samePath(o, n) && sameDuration(o, n) }
+    pair { o, n -> o.durationMs > 0 && n.durationMs > 0 && sameDuration(o, n) }
+    pair(::samePath)
+    return out
+}
+
 /** Inicio del tramo de un archivo que contiene [ms], en ms del archivo: su capítulo, o 0 sin capítulos. */
 fun segmentStart(chapters: List<ChapterInfo>, ms: Long): Long = chapters.lastOrNull { it.startMs <= ms }?.startMs ?: 0
 

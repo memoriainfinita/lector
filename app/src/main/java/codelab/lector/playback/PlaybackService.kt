@@ -110,9 +110,10 @@ class PlaybackService : MediaLibraryService() {
                 car.tabIds.forEach { id -> session?.notifyChildrenChanged(id, car.children(id)?.size ?: 0, null) }
             }
         }
-        // Unir, separar o cambiar la clase de carpeta pueden borrar el libro cargado: se pasa al nuevo.
+        // Unir, separar o cambiar la clase de carpeta pueden borrar el libro cargado: se pasa al nuevo. Si
+        // cambiaron su carpeta o sus archivos, se recarga.
         scope.launch {
-            app.scanner.state.map { it.finishedAt }.filterNotNull().distinctUntilChanged().collect { engine.followRegroup() }
+            app.scanner.state.map { it.finishedAt }.filterNotNull().distinctUntilChanged().collect { engine.followScan() }
         }
         // Al arrancar, el último libro queda cargado y en pausa; uno quitado de la biblioteca, no.
         scope.launch {

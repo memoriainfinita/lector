@@ -136,13 +136,17 @@ class LibraryScanner(
                     else -> CoverSource.NONE
                 }
                 val book = m.detected.toBook(m.existing, now, { UUID.randomUUID().toString() }, newBookSpeed(), source)
-                db.books().upsert(book)
+                val files = m.detected.parts.mapIndexed { i, part ->
+                    BookFile(bookId = book.id, relativePath = part.relativePath, sortIndex = i, durationMs = part.file.meta.durationMs, sizeBytes = part.file.meta.sizeBytes)
+                }
+                // Archivos renombrados: la posición y los marcadores siguen al archivo.
+                val renamed = remapFiles(filesByBook[book.id].orEmpty(), files).filter { (from, to) -> from != to }
+                db.books().upsert(book.copy(positionFile = book.positionFile?.let { renamed[it] ?: it }))
+                if (renamed.isNotEmpty()) followFiles(book.id, renamed)
                 db.books().deleteFiles(book.id)
                 m.detected.parts.forEachIndexed { i, part ->
                     val meta = part.file.meta
-                    val fileId = db.books().insertFile(
-                        BookFile(bookId = book.id, relativePath = part.relativePath, sortIndex = i, durationMs = meta.durationMs, sizeBytes = meta.sizeBytes),
-                    )
+                    val fileId = db.books().insertFile(files[i])
                     if (meta.chapters.items.isNotEmpty()) {
                         db.books().insertChapters(meta.chapters.items.map { Chapter(fileId = fileId, title = it.title, startMs = it.startMs, endMs = it.endMs) })
                     }
@@ -220,6 +224,20 @@ class LibraryScanner(
         _state.value = ScanState(found = result.matches.size, finishedAt = System.currentTimeMillis())
     }
 
+    /** Marcadores y posiciones por tramo del libro, a las rutas nuevas de sus archivos ([renamed]: antigua → nueva). */
+    private suspend fun followFiles(bookId: String, renamed: Map<String, String>) {
+        db.bookmarks().forBook(bookId).forEach { mark -> renamed[mark.file]?.let { db.bookmarks().setFile(mark.id, it) } }
+        // Todas fuera y dentro otra vez: al renumerar, el nombre nuevo de una es el antiguo de otra.
+        val segments = db.segmentPositions().forBook(bookId)
+        db.segmentPositions().clear(bookId)
+        val taken = renamed.values.toSet()
+        segments.forEach { s ->
+            val to = renamed[s.file]
+            if (to != null) db.segmentPositions().save(s.copy(file = to))
+            else if (s.file !in taken) db.segmentPositions().save(s)
+        }
+    }
+
     private suspend fun walk(
         dir: File,
         cache: Map<String, FileMeta>,
@@ -227,12 +245,12 @@ class LibraryScanner(
         fresh: MutableSet<FileMeta>,
         depth: Int,
     ): ScannedFolder {
-        _state.update { it.copy(currentFolder = dir.path) }
+        _state.update { it.copy(currentFolder = dir.invariantSeparatorsPath) }
         val entries = dir.listFiles().orEmpty()
         // Sin ocultos: la papelera de Android deja lo borrado como ".trashed-…" en la misma carpeta.
         val audio = entries.filter { it.isFile && !it.name.startsWith(".") && extensionOf(it.name) in AudioExtensions }
         val read = coroutineScope {
-            audio.map { f -> async { readers.withPermit { ScannedFile(f.path, f.name, meta(f, cache, seen, fresh)) } } }.awaitAll()
+            audio.map { f -> async { readers.withPermit { ScannedFile(f.invariantSeparatorsPath, f.name, meta(f, cache, seen, fresh)) } } }.awaitAll()
         }.filterNot { it.meta.hasVideo }
         // Capítulos de un `.cue` para los archivos sin capítulos propios. Se leen en cada búsqueda, fuera de
         // la caché: editar el `.cue` cuenta en la siguiente.
@@ -249,7 +267,7 @@ class LibraryScanner(
         val subfolders = entries.filter { it.isDirectory && isScannableDir(it) }
             .map { walk(it, cache, seen, fresh, depth + 1) }
             .filter { it.files.isNotEmpty() || it.subfolders.isNotEmpty() || it.images.isNotEmpty() }
-        val folder = ScannedFolder(dir.path, dir.name, files, images, subfolders)
+        val folder = ScannedFolder(dir.invariantSeparatorsPath, dir.name, files, images, subfolders)
         // Recuento provisional (sin reglas ni correcciones): subárboles de primer nivel y archivos sueltos de la raíz.
         val counted = when (depth) {
             0 -> folder.copy(subfolders = emptyList())
@@ -264,19 +282,19 @@ class LibraryScanner(
     }
 
     private suspend fun meta(file: File, cache: Map<String, FileMeta>, seen: MutableSet<String>, fresh: MutableSet<FileMeta>): FileMeta {
-        seen += file.path
-        val cached = cache[file.path]
+        seen += file.invariantSeparatorsPath
+        val cached = cache[file.invariantSeparatorsPath]
         // Sin duración y en un formato admitido es una lectura fallida: se vuelve a intentar.
         val failed = cached != null && cached.durationMs <= 0 && cached.unsupported == null
         if (cached != null && !failed && cached.sizeBytes == file.length() && cached.modifiedAt == file.lastModified() && cached.readVersion >= MetaReadVersion) return cached
         fun unread(unsupported: String? = null) =
-            FileMeta(path = file.path, sizeBytes = file.length(), modifiedAt = file.lastModified(), durationMs = 0, unsupported = unsupported, readVersion = MetaReadVersion)
+            FileMeta(path = file.invariantSeparatorsPath, sizeBytes = file.length(), modifiedAt = file.lastModified(), durationMs = 0, unsupported = unsupported, readVersion = MetaReadVersion)
         // Un formato no admitido no se lee: Media3 no lo entiende.
         val read = UnsupportedExtensions[extensionOf(file.name)]?.let(::unread)
             ?: runCatching {
                 if (extensionOf(file.name) in Mp4Extensions && file.length() > BigReadBytes) bigReaders.withPermit { reader.read(file) }
                 else reader.read(file)
-            }.getOrElse { Log.w(LogTag, "cannot read ${file.path}", it); unread() }
+            }.getOrElse { Log.w(LogTag, "cannot read ${file.invariantSeparatorsPath}", it); unread() }
         fresh += read
         return read
     }

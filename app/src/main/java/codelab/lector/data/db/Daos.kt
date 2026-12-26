@@ -188,6 +188,10 @@ interface BookmarkDao {
     @Query("UPDATE bookmark SET title = :title, note = :note, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setText(id: String, title: String?, note: String?, updatedAt: Long)
 
+    /** Su archivo ha cambiado de nombre: no es una edición, la fecha no cambia. */
+    @Query("UPDATE bookmark SET file = :file WHERE id = :id")
+    suspend fun setFile(id: String, file: String)
+
     @Insert
     suspend fun addTag(link: BookmarkTag)
 
