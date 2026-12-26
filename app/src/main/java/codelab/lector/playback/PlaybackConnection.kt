@@ -112,6 +112,9 @@ class PlaybackConnection(
 
     fun refresh(bookId: String) = send(LectorCommands.REFRESH_BOOK, bookArgs(bookId))
 
+    /** Su posición ha cambiado en la base (importar una copia): se vuelve a abrir en ella. */
+    fun reload(bookId: String) = send(LectorCommands.RELOAD_BOOK, bookArgs(bookId))
+
     fun unload(bookId: String) = send(LectorCommands.UNLOAD_BOOK, bookArgs(bookId))
 
     /** Pausa diferida: minutos, 0 para apagar o [LectorCommands.SLEEP_CHAPTER_END]. */

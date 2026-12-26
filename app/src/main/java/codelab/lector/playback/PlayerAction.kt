@@ -32,9 +32,10 @@ object LectorCommands {
     const val SET_SKIP_SILENCE = "codelab.lector.SET_SKIP_SILENCE"
     const val SET_OWN_SOUND = "codelab.lector.SET_OWN_SOUND"
     const val SET_BOOK_SOUND = "codelab.lector.SET_BOOK_SOUND"
-    /** Menú del libro sobre el libro cargado: reiniciar, releer (nombre, terminado) y descargar. */
+    /** Sobre el libro cargado: reiniciar, releer (nombre, terminado), recargar (posición importada) y descargar. */
     const val RESET_BOOK = "codelab.lector.RESET_BOOK"
     const val REFRESH_BOOK = "codelab.lector.REFRESH_BOOK"
+    const val RELOAD_BOOK = "codelab.lector.RELOAD_BOOK"
     const val UNLOAD_BOOK = "codelab.lector.UNLOAD_BOOK"
     /** Pausa diferida: [ARG_MINUTES] > 0 temporizador, 0 apagar, [SLEEP_CHAPTER_END] al terminar el capítulo. */
     const val SET_SLEEP = "codelab.lector.SET_SLEEP"
@@ -57,7 +58,7 @@ object LectorCommands {
     const val ARG_BANDS = "bandsDb"
     const val ARG_BOOKMARK_ID = "bookmarkId"
 
-    val all = listOf(ACTION, OPEN_BOOK, JUMP_TO, JUMP_TO_SEGMENT, SET_SKIP_SILENCE, SET_OWN_SOUND, SET_BOOK_SOUND, RESET_BOOK, REFRESH_BOOK, UNLOAD_BOOK, SET_SLEEP, ADD_BOOKMARK, PLAY_FROM)
+    val all = listOf(ACTION, OPEN_BOOK, JUMP_TO, JUMP_TO_SEGMENT, SET_SKIP_SILENCE, SET_OWN_SOUND, SET_BOOK_SOUND, RESET_BOOK, REFRESH_BOOK, RELOAD_BOOK, UNLOAD_BOOK, SET_SLEEP, ADD_BOOKMARK, PLAY_FROM)
         .map { SessionCommand(it, Bundle.EMPTY) }
 
     fun action(call: ActionCall) = SessionCommand(

@@ -23,6 +23,7 @@ import codelab.lector.data.db.SegmentPosition
 import codelab.lector.data.db.Tag
 import codelab.lector.library.DurationToleranceMs
 import codelab.lector.library.contentKey
+import codelab.lector.library.remapFiles
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
@@ -101,6 +102,14 @@ internal fun BackupBook.isNewerThan(local: Book): Boolean {
     return positionFile != null && at > (local.positionUpdatedAt ?: Long.MIN_VALUE)
 }
 
+/** Lo que ha hecho Combinar. */
+data class ImportResult(
+    /** Correcciones añadidas: con alguna, toca volver a buscar para aplicarlas. */
+    val corrections: Int,
+    /** Libros de aquí que han tomado la posición de la copia: si uno está cargado, hay que recargarlo. */
+    val moved: Set<String>,
+)
+
 class BackupImporter(private val db: LectorDatabase, private val settings: DataStore<Preferences>) {
 
     /** Plan contra la base de ahora. */
@@ -110,18 +119,17 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
         return planImport(backup, db.books().all(), db.bookmarks().observeAll().first().map { it.id }.toSet(), contents)
     }
 
-    /**
-     * Combinar (design.md › Ajustes › D), en una sola transacción. Devuelve cuántas correcciones se han
-     * añadido: si hay alguna, toca volver a buscar para aplicarlas.
-     */
-    suspend fun combine(backup: Backup, plan: ImportPlan, now: Long): Int {
+    /** Combinar (design.md › Ajustes › D), en una sola transacción. */
+    suspend fun combine(backup: Backup, plan: ImportPlan, now: Long): ImportResult {
         var added = 0
+        val moved = mutableSetOf<String>()
         db.withWriteTransaction {
             val tagIds = mutableMapOf<String, Long>()
             for ((b, local) in plan.matches) {
                 val id = local?.id ?: addMissing(b, now)
-                if (local != null) mergeInto(local, b)
-                for (m in b.bookmarks) addBookmark(id, m, tagIds)
+                val names = if (local != null) namesHere(local, b) else null
+                if (local != null && mergeInto(local, b, names)) moved += local.id
+                for (m in b.bookmarks) addBookmark(id, m.copy(file = names?.get(m.file) ?: m.file), tagIds)
             }
             val existing = db.corrections().all().map { Triple(it.type, it.identityKeys, it.splitStartFiles) }.toSet()
             for (c in backup.corrections) {
@@ -130,8 +138,20 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
                 added++
             }
         }
-        return added
+        return ImportResult(added, moved)
     }
+
+    /**
+     * Rutas de los archivos de la copia → las de aquí: el mismo libro puede tenerlos con otros nombres.
+     * Null si aquí no se conocen sus archivos: se dejan como vienen.
+     */
+    private suspend fun namesHere(local: Book, b: BackupBook): Map<String, String>? {
+        val files = db.books().files(local.id).ifEmpty { return null }
+        return remapFiles(b.files.mapIndexed { i, f -> f.toBookFile(local.id, i) }, files)
+    }
+
+    private fun BackupFile.toBookFile(bookId: String, index: Int) =
+        BookFile(bookId = bookId, relativePath = path, sortIndex = index, durationMs = durationMs, sizeBytes = sizeBytes)
 
     /** Libro que no está aquí: entra quitado, con sus archivos y su posición, como uno quitado aquí. */
     private suspend fun addMissing(b: BackupBook, now: Long): String {
@@ -160,16 +180,21 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
                 eqBands = b.eqBands,
             ),
         )
-        db.books().upsertFiles(b.files.mapIndexed { i, f -> BookFile(bookId = id, relativePath = f.path, sortIndex = i, durationMs = f.durationMs, sizeBytes = f.sizeBytes) })
+        db.books().upsertFiles(b.files.mapIndexed { i, f -> f.toBookFile(id, i) })
         b.segments.forEach { db.segmentPositions().save(SegmentPosition(id, it.file, it.startMs, it.positionMs, it.updatedAt)) }
         return id
     }
 
-    /** Libro que ya está: gana la posición más reciente y con ella sus ajustes (como `carryOver`). */
-    private suspend fun mergeInto(local: Book, b: BackupBook) {
+    /**
+     * Libro que ya está: gana la posición más reciente y con ella sus ajustes (como `carryOver`). La de un
+     * archivo que aquí no está no sirve: queda la de aquí. Devuelve si ha tomado la de la copia.
+     */
+    private suspend fun mergeInto(local: Book, b: BackupBook, names: Map<String, String>?): Boolean {
         val id = local.id
-        if (b.isNewerThan(local)) {
-            db.books().movePosition(id, b.positionFile!!, b.positionMs, b.positionUpdatedAt!!)
+        fun here(file: String) = if (names == null) file else names[file]
+        val at = b.positionFile?.takeIf { b.isNewerThan(local) }?.let(::here)
+        if (at != null) {
+            db.books().movePosition(id, at, b.positionMs, b.positionUpdatedAt!!)
             db.books().setSpeed(id, b.speed)
             db.books().setSkipSilence(id, b.skipSilence)
             db.books().setSound(id, b.ownSound, b.preampDb, b.eqEnabled, b.eqBands)
@@ -178,12 +203,12 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
         if (local.customName == null && b.customName != null) db.books().setCustomName(id, b.customName)
         val mine = db.segmentPositions().forBook(id).associateBy { it.file to it.startMs }
         for (s in b.segments) {
-            val here = mine[s.file to s.startMs]
-            if (here != null && here.updatedAt >= s.updatedAt) continue
-            // Borrar y guardar, sin @Upsert sobre una fila existente: en las pruebas de la JVM falla.
-            if (here != null) db.segmentPositions().forget(id, s.file, s.startMs)
-            db.segmentPositions().save(SegmentPosition(id, s.file, s.startMs, s.positionMs, s.updatedAt))
+            val file = here(s.file) ?: continue
+            val saved = mine[file to s.startMs]
+            if (saved != null && saved.updatedAt >= s.updatedAt) continue
+            db.segmentPositions().save(SegmentPosition(id, file, s.startMs, s.positionMs, s.updatedAt))
         }
+        return at != null
     }
 
     /** Un id que ya existe se omite. El de pausa, uno por libro: queda el más reciente. */

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import codelab.lector.data.db.Book
+import codelab.lector.data.db.BookFile
 import codelab.lector.data.db.Bookmark
 import codelab.lector.data.db.BookmarkKind
 import codelab.lector.data.db.CorrectionType
@@ -183,7 +184,7 @@ class ImportTest {
         db.books().upsert(book("old", identityKey = "sig-old", positionAt = 100))
         val imp = importer(this)
         val b = backup(listOf(backupBook("sig-new", positionAt = 500, speed = 2f), backupBook("sig-old", positionAt = 500, speed = 1.5f)))
-        imp.combine(b, imp.plan(b), now = 1_000)
+        assertEquals(setOf("old"), imp.combine(b, imp.plan(b), now = 1_000).moved)
 
         val kept = db.books().get("new")!!
         assertEquals(900L, kept.positionUpdatedAt)
@@ -233,11 +234,45 @@ class ImportTest {
             listOf(backupBook("sig-a", bookmarks = listOf(mark("m1"))), backupBook("absent", durationMs = 1_000, bookmarks = listOf(mark("m2")))),
             corrections = listOf(BackupCorrection(CorrectionType.MERGE, listOf("x", "y"), createdAt = 5, label = "x + y")),
         )
-        assertEquals(1, imp.combine(b, imp.plan(b), now = 1_000))
-        assertEquals(0, imp.combine(b, imp.plan(b), now = 2_000))
+        assertEquals(1, imp.combine(b, imp.plan(b), now = 1_000).corrections)
+        assertEquals(0, imp.combine(b, imp.plan(b), now = 2_000).corrections)
         assertEquals(2, db.books().all().size)
         assertEquals(2, db.bookmarks().count())
         assertEquals(1, db.corrections().all().size)
+    }
+
+    @Test
+    fun combineTranslatesFileNamesToTheOnesHere() = runTest {
+        db.books().upsert(book("a", identityKey = "sig-a"))
+        db.books().upsertFiles(
+            listOf(
+                BookFile(bookId = "a", relativePath = "Cap 01.mp3", sortIndex = 0, durationMs = 1_000_000, sizeBytes = 10),
+                BookFile(bookId = "a", relativePath = "Cap 02.mp3", sortIndex = 1, durationMs = 2_000_000, sizeBytes = 20),
+            ),
+        )
+        val imp = importer(this)
+        val b = backup(
+            listOf(
+                backupBook("sig-a", positionAt = 500, bookmarks = listOf(mark("m1"))).copy(
+                    files = listOf(BackupFile("01.mp3", 1_000_000), BackupFile("02.mp3", 2_000_000)),
+                    segments = listOf(BackupSegment("01.mp3", 0, 999, updatedAt = 90)),
+                ),
+            ),
+        )
+        imp.combine(b, imp.plan(b), now = 1_000)
+        assertEquals("Cap 02.mp3", db.books().get("a")?.positionFile)
+        assertEquals("Cap 01.mp3", db.bookmarks().get("m1")?.file)
+        assertEquals(listOf("Cap 01.mp3"), db.segmentPositions().forBook("a").map { it.file })
+    }
+
+    @Test
+    fun combineKeepsThePositionHereIfTheFileOfTheOtherIsNotFound() = runTest {
+        db.books().upsert(book("a", identityKey = "sig-a", positionAt = 100))
+        db.books().upsertFiles(listOf(BookFile(bookId = "a", relativePath = "01.mp3", sortIndex = 0, durationMs = 1_000_000, sizeBytes = 10)))
+        val imp = importer(this)
+        val b = backup(listOf(backupBook("sig-a", positionAt = 500).copy(files = listOf(BackupFile("01.mp3", 1_000_000), BackupFile("02.mp3", 2_000_000)))))
+        imp.combine(b, imp.plan(b), now = 1_000)
+        assertEquals("01.mp3" to 100L, db.books().get("a")!!.let { it.positionFile to it.positionUpdatedAt })
     }
 
     @Test

@@ -108,7 +108,9 @@ class BackupImportFlow(private val app: AppContainer, private val scope: Corouti
         val pending = _pending.value ?: return
         scope.launch {
             _note.value = runCatching {
-                val added = app.importer.combine(pending.backup, app.importer.plan(pending.backup), System.currentTimeMillis())
+                val result = app.importer.combine(pending.backup, app.importer.plan(pending.backup), System.currentTimeMillis())
+                // El reproductor guardaría encima la posición con la que lo cargó.
+                app.playback.state.value?.bookId?.takeIf { it in result.moved }?.let(app.playback::reload)
                 if (withSettings) {
                     app.importer.importSettings(pending.backup)
                     val language = pending.backup.language
@@ -116,7 +118,7 @@ class BackupImportFlow(private val app: AppContainer, private val scope: Corouti
                         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language))
                     }
                 }
-                if (added > 0) app.scanner.start(quiet = true)
+                if (result.corrections > 0) app.scanner.start(quiet = true)
             }.fold({ ImportNote.MERGED }, { ImportNote.FAILED })
             _pending.value = null
         }

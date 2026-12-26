@@ -277,6 +277,11 @@ class BookEngine(
         publish()
     }
 
+    /** Posición cambiada fuera del motor (importar una copia): vuelve a abrir el libro en ella. */
+    suspend fun reload(bookId: String) {
+        if (book?.id == bookId) reopen(bookId)
+    }
+
     /** Borrar del móvil el libro cargado: primero se descarga del reproductor. */
     fun unload(bookId: String) {
         if (book?.id != bookId) return

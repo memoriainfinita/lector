@@ -273,6 +273,7 @@ class PlaybackService : MediaLibraryService() {
                 LectorCommands.SET_BOOK_SOUND -> engine.setBookSound(LectorCommands.readSound(args))
                 LectorCommands.RESET_BOOK -> args.getString(LectorCommands.ARG_BOOK_ID)?.let(engine::reset)
                 LectorCommands.REFRESH_BOOK -> args.getString(LectorCommands.ARG_BOOK_ID)?.let { engine.refresh(it) }
+                LectorCommands.RELOAD_BOOK -> args.getString(LectorCommands.ARG_BOOK_ID)?.let { engine.reload(it) }
                 LectorCommands.UNLOAD_BOOK -> args.getString(LectorCommands.ARG_BOOK_ID)?.let { engine.unload(it) }
                 LectorCommands.ADD_BOOKMARK -> {
                     val id = engine.addBookmark() ?: return@future SessionResult(SessionResult.RESULT_ERROR_INVALID_STATE)

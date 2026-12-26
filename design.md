@@ -529,6 +529,7 @@ Aprobado 2026-10-06 (lienzo `Settings-Data`, `Export-Sheet`, `Onboarding-Permiss
   - Libro por firma; si no, por contenido (copias con tamaños, 2026-10-08); si no, por duración ±1 s entre los no encontrados, como la reconciliación del escaneo
   - Marcador con un id que ya existe: se omite
   - Posición: gana la de fecha más reciente; con ella pasan velocidad, sonido propio y terminado, como al reagrupar (`carryOver`). Posiciones de tramo, la más reciente de cada una. Nombre propio solo si aquí no hay
+  - Archivos con otros nombres aquí (2026-12-26): posición, marcadores y tramos pasan a los de aquí (`remapFiles`, como en el escaneo); la posición de un archivo que aquí no está no se toma. Si el libro que toma la posición está cargado, el reproductor lo recarga en ella
   - Marcador de pausa: uno por libro, el más reciente
   - Tags por nombre, sin distinguir mayúsculas; se crean si no existen
   - Correcciones nuevas: se guardan y se lanza una búsqueda discreta para aplicarlas
