@@ -2,7 +2,6 @@ package codelab.lector.playback
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,24 +44,6 @@ class BookTimelineTest {
         assertTrue(m4b.hasChapters)
         assertEquals(listOf(0L to 20_000L, 20_000L to 45_000L, 45_000L to 60_000L), m4b.segments.map { it.startMs to it.endMs })
         assertEquals(1, m4b.segmentIndexAt(30_000))
-    }
-
-    @Test
-    fun previousRestartsSegmentAfterThreeSecondsOtherwiseGoesBack() {
-        assertEquals(20_000, m4b.previousTarget(30_000))
-        assertEquals(20_000, m4b.previousTarget(23_001))
-        assertEquals(0, m4b.previousTarget(22_000))
-        // En el primer tramo siempre vuelve al inicio.
-        assertEquals(0, m4b.previousTarget(1_000))
-        // Entre archivos.
-        assertEquals(0, parts.previousTarget(11_000))
-    }
-
-    @Test
-    fun nextGoesToFollowingSegmentAndStopsAtTheLast() {
-        assertEquals(45_000L, m4b.nextTarget(30_000))
-        assertNull(m4b.nextTarget(50_000))
-        assertEquals(10_000L, parts.nextTarget(0))
     }
 
     @Test

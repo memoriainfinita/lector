@@ -77,24 +77,11 @@ class BookTimeline(val files: List<TimelineFile>) {
         return segments.indexOfLast { it.startMs <= bookMs }.coerceAtLeast(0)
     }
 
-    /** Anterior: con más de [restartThresholdMs] dentro del tramo vuelve a su inicio; si no, al tramo anterior. */
-    fun previousTarget(bookMs: Long, restartThresholdMs: Long = RestartThresholdMs): Long {
-        val i = segmentIndexAt(bookMs)
-        if (i < 0) return 0
-        val seg = segments[i]
-        return if (bookMs - seg.startMs > restartThresholdMs || i == 0) seg.startMs else segments[i - 1].startMs
-    }
-
-    /** Siguiente tramo, o null si ya está en el último. */
-    fun nextTarget(bookMs: Long): Long? {
-        val i = segmentIndexAt(bookMs)
-        return segments.getOrNull(i + 1)?.startMs
-    }
-
     fun withFileDuration(index: Int, durationMs: Long) =
         BookTimeline(files.mapIndexed { i, f -> if (i == index) f.copy(durationMs = durationMs) else f })
 
     companion object {
+        /** Anterior: con más de esto dentro del tramo vuelve a su inicio; si no, al tramo anterior. */
         const val RestartThresholdMs = 3_000L
     }
 }

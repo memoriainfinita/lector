@@ -66,8 +66,8 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
 }
 
 /**
- * Fila de ajustes: título de 15, nota de 13 y lo de la derecha. Sin [enabled], atenuada: su función
- * aún no está hecha.
+ * Fila de ajustes: título de 15, nota de 13 y lo de la derecha. Sin [enabled], atenuada e
+ * inactiva: depende de otro ajuste o hay una búsqueda en curso.
  */
 @Composable
 fun SettingRow(

@@ -339,8 +339,6 @@ Aprobado 2026-10-03. Revisado 2026-10-04: sin menú inferior, una sola pila.
 
 ## Pantallas
 
-Se hacen una a una sobre la navegación; las que faltan son pantallas vacías con sus enlaces.
-
 ### Escuchando
 
 Hecha 2026-10-03.

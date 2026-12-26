@@ -237,7 +237,7 @@ class ImportTest {
         assertEquals(1, imp.combine(b, imp.plan(b), now = 1_000).corrections)
         assertEquals(0, imp.combine(b, imp.plan(b), now = 2_000).corrections)
         assertEquals(2, db.books().all().size)
-        assertEquals(2, db.bookmarks().count())
+        assertEquals(2, db.bookmarks().observeAll().first().size)
         assertEquals(1, db.corrections().all().size)
     }
 

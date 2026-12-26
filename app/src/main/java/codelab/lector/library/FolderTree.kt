@@ -104,7 +104,3 @@ fun folderToShow(path: String, items: List<LibraryItem>): String {
     val book = items.firstOrNull { it.book.path == path }?.book ?: return path
     return listingFolder(book, bookFolders(items.map { it.book }))
 }
-
-/** Raíz de la biblioteca que contiene [path], para no subir por encima de ella. */
-fun rootOf(path: String, roots: List<String>): String? =
-    roots.filter { path == it || path.startsWith("$it/") }.maxByOrNull { it.length }

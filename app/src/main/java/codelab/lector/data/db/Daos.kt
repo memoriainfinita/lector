@@ -19,12 +19,6 @@ interface BookDao {
     @Query("SELECT * FROM book WHERE id IN (:ids)")
     suspend fun byIds(ids: List<String>): List<Book>
 
-    @Query("SELECT * FROM book WHERE identityKey = :identityKey")
-    suspend fun findByIdentity(identityKey: String): List<Book>
-
-    @Query("SELECT * FROM book WHERE abs(totalDurationMs - :durationMs) <= :toleranceMs")
-    suspend fun findByDuration(durationMs: Long, toleranceMs: Long = 1_000): List<Book>
-
     @Query("SELECT * FROM book ORDER BY lastPlayedAt DESC")
     fun observeAll(): Flow<List<Book>>
 
@@ -192,9 +186,6 @@ interface BookmarkDao {
     @Query("UPDATE bookmark SET file = :file WHERE id = :id")
     suspend fun setFile(id: String, file: String)
 
-    @Insert
-    suspend fun addTag(link: BookmarkTag)
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addTags(links: List<BookmarkTag>)
 
@@ -217,15 +208,6 @@ interface BookmarkDao {
             "JOIN tag ON tag.id = bookmark_tag.tagId WHERE bookmark_tag.bookmarkId = :bookmarkId ORDER BY tag.name"
     )
     fun observeTags(bookmarkId: String): Flow<List<BookmarkTagName>>
-
-    @Query(
-        "SELECT bookmark.* FROM bookmark JOIN bookmark_tag ON bookmark.id = bookmark_tag.bookmarkId " +
-            "WHERE bookmark_tag.tagId = :tagId"
-    )
-    suspend fun withTag(tagId: Long): List<Bookmark>
-
-    @Query("SELECT count(*) FROM bookmark")
-    suspend fun count(): Int
 }
 
 @Dao

@@ -62,10 +62,7 @@ private class AboutTaps {
     }
 }
 
-/**
- * Ajustes (lienzo "Ajustes"). Las filas de funciones que aún no existen salen atenuadas e inactivas
- * (design.md › Pantallas › Ajustes).
- */
+/** Ajustes (design.md › Pantallas › Ajustes; lienzo "Ajustes"). */
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,

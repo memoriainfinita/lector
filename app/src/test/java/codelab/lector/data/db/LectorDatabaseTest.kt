@@ -25,10 +25,10 @@ class LectorDatabaseTest {
     @After
     fun tearDown() = db.close()
 
-    private fun book(id: String, identityKey: String = "key-$id", durationMs: Long = 3_600_000) = Book(
+    private fun book(id: String) = Book(
         id = id,
-        identityKey = identityKey,
-        totalDurationMs = durationMs,
+        identityKey = "key-$id",
+        totalDurationMs = 3_600_000,
         path = "/storage/emulated/0/Audiobooks/$id",
         title = id,
         addedAt = 0,
@@ -46,17 +46,6 @@ class LectorDatabaseTest {
     )
 
     @Test
-    fun findsBookByIdentityAndByDurationWithinOneSecond() = runTest {
-        db.books().upsert(book("a", identityKey = "k1", durationMs = 10_000_000))
-        db.books().upsert(book("b", identityKey = "k2", durationMs = 10_002_000))
-
-        assertEquals(listOf("a"), db.books().findByIdentity("k1").map { it.id })
-        assertEquals(listOf("a"), db.books().findByDuration(10_000_900).map { it.id })
-        assertEquals(listOf("b"), db.books().findByDuration(10_001_500).map { it.id })
-        assertTrue(db.books().findByDuration(10_004_000).isEmpty())
-    }
-
-    @Test
     fun keepsOnlyLastPauseMarkerPerBook() = runTest {
         db.books().upsert(book("a"))
         db.books().upsert(book("b"))
@@ -67,7 +56,7 @@ class LectorDatabaseTest {
 
         assertEquals(listOf("p2"), db.bookmarks().ofKind("a", BookmarkKind.PAUSE).map { it.id })
         assertEquals(listOf("pb"), db.bookmarks().ofKind("b", BookmarkKind.PAUSE).map { it.id })
-        assertEquals(3, db.bookmarks().count())
+        assertEquals(3, db.bookmarks().observeAll().first().size)
     }
 
     @Test
@@ -75,12 +64,12 @@ class LectorDatabaseTest {
         db.books().upsert(book("a"))
         db.bookmarks().upsert(bookmark("m", "a"))
         val tagId = db.tags().insert(Tag(name = "idea"))
-        db.bookmarks().addTag(BookmarkTag("m", tagId))
-        assertEquals(1, db.bookmarks().withTag(tagId).size)
+        db.bookmarks().addTags(listOf(BookmarkTag("m", tagId)))
+        assertEquals(1, db.tags().links(tagId).size)
 
         db.tags().delete(tagId)
 
-        assertEquals(1, db.bookmarks().count())
+        assertEquals(1, db.bookmarks().observeAll().first().size)
         assertTrue(db.tags().observeByUse().first().isEmpty())
     }
 

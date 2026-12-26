@@ -72,7 +72,6 @@ import codelab.lector.ui.bookmarks.LocalBookmarkSheets
 import codelab.lector.ui.bookmarks.rememberBookmarkSheetsState
 import codelab.lector.ui.components.UndoBar
 import codelab.lector.ui.components.rememberUndoState
-import codelab.lector.ui.screens.PlaceholderLink
 import codelab.lector.ui.onboarding.OnboardingFoldersScreen
 import codelab.lector.ui.onboarding.OnboardingFoldersViewModel
 import codelab.lector.ui.onboarding.OnboardingImportViewModel
@@ -313,7 +312,7 @@ private fun JumpUndo(playing: NowPlaying?, onUndo: () -> Unit) {
     }
 }
 
-/** Una entrada por ruta. Las que aún no están hechas son pantallas vacías con sus enlaces. */
+/** Una entrada por ruta. */
 @Composable
 private fun routeEntries(
     state: NavigationState,
@@ -325,8 +324,6 @@ private fun routeEntries(
 ): (NavKey) -> NavEntry<NavKey> {
     val app = LocalContext.current.container
     val back = navigator::goBack
-    @Composable
-    fun link(text: Int, route: Route) = PlaceholderLink(stringResource(text)) { navigator.open(route) }
 
     return entryProvider<NavKey> {
         entry<LibraryRoute> {

@@ -5,11 +5,9 @@
     <string name="done">Listo</string>
     <string name="action_skip_back">Atrás %1$d s</string>
     <string name="action_skip_forward">Adelante %1$d s</string>
-    <string name="action_add_bookmark">Marcar</string>
     <string name="tab_library">Biblioteca</string>
     <string name="tab_listening">Escuchando</string>
     <string name="tab_bookmarks">Marcadores</string>
-    <string name="listening_unavailable">Escuchando: sin libro cargado</string>
     <string name="search_library">Buscar en la biblioteca</string>
     <string name="search_bookmarks">Buscar en marcadores</string>
     <string name="settings">Ajustes</string>
@@ -21,9 +19,7 @@
     <string name="settings_appearance">Apariencia</string>
     <string name="settings_data">Datos</string>
     <string name="folder_picker">Elegir carpeta</string>
-    <string name="merge_books">Unir libros</string>
     <string name="split_book">Separar en libros</string>
-    <string name="cover_viewer">Portada</string>
     <string name="onboarding_welcome">Reproductor de audiolibros</string>
     <string name="onboarding_folders">¿Dónde están tus libros?</string>
     <string name="onboarding_start">Empezar</string>
@@ -42,7 +38,6 @@
     <string name="open_player">Abrir el reproductor</string>
     <string name="go_to_book_folder">Ir a la carpeta del libro</string>
     <string name="see_all_bookmarks">Ver todos los marcadores</string>
-    <string name="pending_folder">Carpeta: %1$s</string>
     <string name="more_options">Más opciones</string>
     <string name="skip_back_seconds">Retroceder %1$d segundos</string>
     <string name="skip_forward_seconds">Avanzar %1$d segundos</string>
