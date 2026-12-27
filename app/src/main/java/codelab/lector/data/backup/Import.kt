@@ -23,7 +23,10 @@ import codelab.lector.data.db.SegmentPosition
 import codelab.lector.data.db.Tag
 import codelab.lector.library.DurationToleranceMs
 import codelab.lector.library.contentKey
-import codelab.lector.library.remapFiles
+import codelab.lector.library.FileGroup
+import codelab.lector.library.FileMoves
+import codelab.lector.library.baseFolder
+import codelab.lector.library.partialMatches
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
@@ -68,10 +71,13 @@ data class ImportPlan(
 
 /**
  * Libro por firma; si no, por contenido ([contents]: id del libro de aquí → [contentKey]; la copia sin
- * tamaños no tiene); si no, por duración ±1 s, si las dos se conocen, entre los de aquí que no ha tomado
+ * tamaños no tiene); si no, por los archivos que conserva ([files], los de aquí; [partialMatches]: la copia puede
+ * ser de antes o de después de borrar alguno); si no, por duración ±1 s, si las dos se conocen, entre los de aquí que no ha tomado
  * ninguno, como la reconciliación del escaneo. Cada libro de aquí corresponde a uno solo de la copia.
  */
-fun planImport(backup: Backup, local: List<Book>, bookmarkIds: Set<String>, contents: Map<String, String> = emptyMap()): ImportPlan {
+fun planImport(backup: Backup, local: List<Book>, bookmarkIds: Set<String>, contents: Map<String, String> = emptyMap(),
+    files: Map<String, List<BookFile>> = emptyMap(),
+): ImportPlan {
     val free = local.toMutableList()
     val byIdentity = backup.books.associateWith { b ->
         free.firstOrNull { it.identityKey == b.identityKey }?.also { free.remove(it) }
@@ -79,8 +85,15 @@ fun planImport(backup: Backup, local: List<Book>, bookmarkIds: Set<String>, cont
     val byContent = backup.books.filter { byIdentity[it] == null }.associateWith { b ->
         contentKey(b.files.map { it.path to it.sizeBytes })?.let { key -> free.firstOrNull { contents[it.id] == key }?.also { free.remove(it) } }
     }
+    val news = backup.books.filter { byIdentity[it] == null && byContent[it] == null }
+    val olds = free.toList()
+    val byFiles = partialMatches(
+        olds.map { FileGroup(baseFolder(it), files[it.id].orEmpty()) },
+        news.map { b -> FileGroup(baseFolder(b.path), b.files.mapIndexed { i, f -> f.toBookFile("", i) }) },
+    ).entries.associate { (n, match) -> news[n] to olds[match.old] }
+    free.removeAll(byFiles.values.toSet())
     val matches = backup.books.map { b ->
-        val found = byIdentity[b] ?: byContent[b] ?: free
+        val found = byIdentity[b] ?: byContent[b] ?: byFiles[b] ?: free
             .filter { b.durationMs > 0 && it.totalDurationMs > 0 && abs(it.totalDurationMs - b.durationMs) <= DurationToleranceMs }
             .minByOrNull { abs(it.totalDurationMs - b.durationMs) }
             ?.also { free.remove(it) }
@@ -95,6 +108,9 @@ fun planImport(backup: Backup, local: List<Book>, bookmarkIds: Set<String>, cont
         notFound = matches.count { it.local == null },
     )
 }
+
+private fun BackupFile.toBookFile(bookId: String, index: Int) =
+    BookFile(bookId = bookId, relativePath = path, sortIndex = index, durationMs = durationMs, sizeBytes = sizeBytes)
 
 /** La posición de la copia es más reciente que la de aquí. */
 internal fun BackupBook.isNewerThan(local: Book): Boolean {
@@ -114,9 +130,10 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
 
     /** Plan contra la base de ahora. */
     suspend fun plan(backup: Backup): ImportPlan {
-        val contents = db.books().allFiles().groupBy { it.bookId }
-            .mapNotNull { (id, files) -> contentKey(files.map { it.relativePath to it.sizeBytes })?.let { id to it } }.toMap()
-        return planImport(backup, db.books().all(), db.bookmarks().observeAll().first().map { it.id }.toSet(), contents)
+        val files = db.books().allFiles().groupBy { it.bookId }
+        val contents = files
+            .mapNotNull { (id, fs) -> contentKey(fs.map { it.relativePath to it.sizeBytes })?.let { id to it } }.toMap()
+        return planImport(backup, db.books().all(), db.bookmarks().observeAll().first().map { it.id }.toSet(), contents, files)
     }
 
     /** Combinar (design.md › Ajustes › D), en una sola transacción. */
@@ -127,9 +144,10 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
             val tagIds = mutableMapOf<String, Long>()
             for ((b, local) in plan.matches) {
                 val id = local?.id ?: addMissing(b, now)
-                val names = if (local != null) namesHere(local, b) else null
-                if (local != null && mergeInto(local, b, names)) moved += local.id
-                for (m in b.bookmarks) addBookmark(id, m.copy(file = names?.get(m.file) ?: m.file), tagIds)
+                val moves = if (local != null) movesHere(local, b) else null
+                if (local != null && mergeInto(local, b, moves)) moved += local.id
+                val refs = moves?.follow(b.bookmarks.map { it.file }.toSet()).orEmpty()
+                for (m in b.bookmarks) addBookmark(id, m.copy(file = refs[m.file] ?: m.file), tagIds)
             }
             val existing = db.corrections().all().map { Triple(it.type, it.identityKeys, it.splitStartFiles) }.toSet()
             for (c in backup.corrections) {
@@ -142,16 +160,13 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
     }
 
     /**
-     * Rutas de los archivos de la copia → las de aquí: el mismo libro puede tenerlos con otros nombres.
-     * Null si aquí no se conocen sus archivos: se dejan como vienen.
+     * De los archivos de la copia a los de aquí: el mismo libro puede tenerlos con otros nombres, o faltarle
+     * alguno. Null si aquí no se conocen sus archivos: se dejan como vienen.
      */
-    private suspend fun namesHere(local: Book, b: BackupBook): Map<String, String>? {
+    private suspend fun movesHere(local: Book, b: BackupBook): FileMoves? {
         val files = db.books().files(local.id).ifEmpty { return null }
-        return remapFiles(b.files.mapIndexed { i, f -> f.toBookFile(local.id, i) }, files)
+        return FileMoves(b.files.mapIndexed { i, f -> f.toBookFile(local.id, i) }, files)
     }
-
-    private fun BackupFile.toBookFile(bookId: String, index: Int) =
-        BookFile(bookId = bookId, relativePath = path, sortIndex = index, durationMs = durationMs, sizeBytes = sizeBytes)
 
     /** Libro que no está aquí: entra quitado, con sus archivos y su posición, como uno quitado aquí. */
     private suspend fun addMissing(b: BackupBook, now: Long): String {
@@ -187,12 +202,11 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
 
     /**
      * Libro que ya está: gana la posición más reciente y con ella sus ajustes (como `carryOver`). La de un
-     * archivo que aquí no está no sirve: queda la de aquí. Devuelve si ha tomado la de la copia.
+     * archivo que aquí no está no sirve: queda la de aquí. Las de tramo quedan apartadas con el suyo. Devuelve si ha tomado la de la copia.
      */
-    private suspend fun mergeInto(local: Book, b: BackupBook, names: Map<String, String>?): Boolean {
+    private suspend fun mergeInto(local: Book, b: BackupBook, moves: FileMoves?): Boolean {
         val id = local.id
-        fun here(file: String) = if (names == null) file else names[file]
-        val at = b.positionFile?.takeIf { b.isNewerThan(local) }?.let(::here)
+        val at = b.positionFile?.takeIf { b.isNewerThan(local) }?.let { if (moves == null) it else moves.paths[it] }
         if (at != null) {
             db.books().movePosition(id, at, b.positionMs, b.positionUpdatedAt!!)
             db.books().setSpeed(id, b.speed)
@@ -202,8 +216,9 @@ class BackupImporter(private val db: LectorDatabase, private val settings: DataS
         }
         if (local.customName == null && b.customName != null) db.books().setCustomName(id, b.customName)
         val mine = db.segmentPositions().forBook(id).associateBy { it.file to it.startMs }
+        val refs = moves?.follow(b.segments.map { it.file }.toSet()).orEmpty()
         for (s in b.segments) {
-            val file = here(s.file) ?: continue
+            val file = refs[s.file] ?: s.file
             val saved = mine[file to s.startMs]
             if (saved != null && saved.updatedAt >= s.updatedAt) continue
             db.segmentPositions().save(SegmentPosition(id, file, s.startMs, s.positionMs, s.updatedAt))

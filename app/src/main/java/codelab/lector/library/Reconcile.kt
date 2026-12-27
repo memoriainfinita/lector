@@ -184,7 +184,9 @@ private fun relativeTo(base: String, path: String): String =
     File(base).toPath().relativize(File(path).toPath()).toString().replace(File.separatorChar, '/')
 
 /** Carpeta base de las rutas relativas de un libro: la suya o, si el libro es un archivo, la que lo contiene. */
-fun baseFolder(book: Book): String = if (extensionOf(book.path) in AudioExtensions) parentOf(book.path) else book.path
+fun baseFolder(book: Book): String = baseFolder(book.path)
+
+fun baseFolder(path: String): String = if (extensionOf(path) in AudioExtensions) parentOf(path) else path
 
 /** Dónde queda un archivo tras el escaneo: libro y ruta relativa dentro de él. */
 data class Placement(val bookId: String, val relativePath: String)

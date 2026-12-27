@@ -248,6 +248,53 @@ class ImportTest {
     }
 
     @Test
+    fun aBackupFromBeforeDeletingAFileIsTheSameBook() = runTest {
+        // Aquí ya no está el 01 y los demás se renumeraron: el 02 de la copia es ahora el 01.
+        db.books().upsert(book("a", identityKey = "sig-now", durationMs = 5_000_000, positionAt = 10))
+        db.books().upsertFiles(
+            listOf(
+                BookFile(bookId = "a", relativePath = "01.mp3", sortIndex = 0, durationMs = 2_000_000, sizeBytes = 20),
+                BookFile(bookId = "a", relativePath = "02.mp3", sortIndex = 1, durationMs = 3_000_000, sizeBytes = 30),
+            ),
+        )
+        val old = backupBook("sig-old", durationMs = 6_000_000, bookmarks = listOf(mark("gone"), mark("kept").copy(file = "02.mp3"))).copy(
+            path = "/storage/emulated/0/Audiobooks/a",
+            files = listOf(BackupFile("01.mp3", 1_000_000, 10), BackupFile("02.mp3", 2_000_000, 20), BackupFile("03.mp3", 3_000_000, 30)),
+            segments = listOf(BackupSegment("01.mp3", 0, 700, 5), BackupSegment("03.mp3", 0, 900, 5)),
+        )
+        val imp = importer(this)
+        val b = backup(listOf(old))
+        imp.combine(b, imp.plan(b), now = 1_000)
+        assertEquals("a", db.books().all().single().id)
+        assertEquals("/10/1000000/01.mp3", db.bookmarks().get("gone")?.file)
+        assertEquals("01.mp3", db.bookmarks().get("kept")?.file)
+        assertEquals(
+            setOf("/10/1000000/01.mp3" to 700L, "02.mp3" to 900L),
+            db.segmentPositions().forBook("a").map { it.file to it.positionMs }.toSet(),
+        )
+    }
+
+    @Test
+    fun aSetApartNoteReconnectsWhereItsFileIs() = runTest {
+        db.books().upsert(book("a", identityKey = "sig-a"))
+        db.books().upsertFiles(
+            listOf(
+                BookFile(bookId = "a", relativePath = "01.mp3", sortIndex = 0, durationMs = 1_000_000, sizeBytes = 10),
+                BookFile(bookId = "a", relativePath = "02.mp3", sortIndex = 1, durationMs = 2_000_000, sizeBytes = 20),
+            ),
+        )
+        val imp = importer(this)
+        val b = backup(
+            listOf(
+                backupBook("sig-a", bookmarks = listOf(mark("m").copy(file = "/10/1000000/01.mp3")))
+                    .copy(files = listOf(BackupFile("01.mp3", 2_000_000, 20))),
+            ),
+        )
+        imp.combine(b, imp.plan(b), now = 1_000)
+        assertEquals("01.mp3", db.bookmarks().get("m")?.file)
+    }
+
+    @Test
     fun combineTranslatesFileNamesToTheOnesHere() = runTest {
         db.books().upsert(book("a", identityKey = "sig-a"))
         db.books().upsertFiles(
