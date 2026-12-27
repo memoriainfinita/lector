@@ -60,6 +60,8 @@ class BookEngine(
     private var prefs = PlaybackSettings()
     private var ticker: Job? = null
     private var lastSaveAt = 0L
+    /** La posición que ya está en la base: guardarla otra vez solo la haría parecer más reciente. */
+    private var stored: FilePosition? = null
     private var globalSound = SoundSettings()
     /** Posición guardada de cada tramo, en ms de su archivo (design.md › Reproducción). */
     private val memory = mutableMapOf<SegmentKey, Long>()
@@ -135,6 +137,7 @@ class BookEngine(
         if (timeline.totalMs > 0 && timeline.toBook(start) >= timeline.totalMs - EndToleranceMs) start = FilePosition(0, 0)
 
         val segment = timeline.segments.getOrNull(timeline.segmentIndexAt(timeline.toBook(start)))
+        stored = start
         exo.setMediaItems(fs.indices.map { mediaItem(it, segment) }, start.index, start.ms)
         exo.setPlaybackSpeed(b.speed.coerceIn(MinSpeed, MaxSpeed))
         exo.skipSilenceEnabled = b.skipSilence
@@ -270,6 +273,8 @@ class BookEngine(
         if (book?.id != bookId) return
         exo.pause()
         clearMemory()
+        // Uno terminado se abre ya en el inicio, con el final en la base: se guarda aunque no se mueva.
+        stored = null
         seekToBook(0)
     }
 
@@ -474,7 +479,7 @@ class BookEngine(
         save()
     }
 
-    /** Guarda la posición actual. La escritura va en [appScope] para que termine aunque el servicio se cierre. */
+    /** Guarda la posición actual si ha cambiado. La escritura va en [appScope] para que termine aunque el servicio se cierre. */
     fun save() {
         val b = book ?: return
         if (exo.mediaItemCount == 0) return
@@ -483,6 +488,9 @@ class BookEngine(
         val ms = exo.currentPosition
         val now = System.currentTimeMillis()
         lastSaveAt = now
+        val at = FilePosition(index, ms)
+        if (at == stored) return
+        stored = at
         appScope.launch { db.books().savePosition(b.id, file, ms, now) }
     }
 
