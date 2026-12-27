@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -118,7 +118,7 @@ fun ButtonsSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         )
     }
     seconds?.let { (ref, call) ->
-        val context = LocalContext.current
+        val resources = LocalResources.current
         ValuePickerSheet(
             title = stringResource(call.action.nameRes()),
             subtitle = slotTitle(ref),
@@ -126,7 +126,7 @@ fun ButtonsSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             step = 1f,
             range = 1f..120f,
             presets = SkipPresets,
-            format = { context.getString(R.string.seconds_value, it.toInt()) },
+            format = { resources.getString(R.string.seconds_value, it.toInt()) },
             onDone = { save(ref, call.copy(seconds = it.toInt())) },
             onDismiss = { seconds = null },
         )
@@ -213,7 +213,7 @@ fun RemoteButtonsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         )
     }
     seconds?.let { (key, call) ->
-        val context = LocalContext.current
+        val resources = LocalResources.current
         ValuePickerSheet(
             title = stringResource(call.action.nameRes()),
             subtitle = stringResource(RemoteRows[key.ordinal]),
@@ -221,7 +221,7 @@ fun RemoteButtonsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             step = 1f,
             range = 1f..120f,
             presets = SkipPresets,
-            format = { context.getString(R.string.seconds_value, it.toInt()) },
+            format = { resources.getString(R.string.seconds_value, it.toInt()) },
             onDone = { viewModel.setRemoteButton(key.ordinal, call.copy(seconds = it.toInt())) },
             onDismiss = { seconds = null },
         )

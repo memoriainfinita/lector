@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +41,7 @@ private val AutoPresets = listOf(15f, 20f, 30f, 45f, 60f)
 @Composable
 fun SleepSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val c = LectorTheme.colors
     val t = LectorTheme.type
     val playback by viewModel.playback.collectAsStateWithLifecycle()
@@ -118,7 +120,7 @@ fun SleepSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             step = 1f,
             range = 1f..180f,
             presets = AutoPresets,
-            format = { context.getString(R.string.minutes_value, it.toInt()) },
+            format = { resources.getString(R.string.minutes_value, it.toInt()) },
             onDone = { viewModel.setSleepAutoMinutes(it.toInt()) },
             onDismiss = { pickingDuration = false },
         )

@@ -276,7 +276,7 @@ class PlaybackService : MediaLibraryService() {
                 LectorCommands.RELOAD_BOOK -> args.getString(LectorCommands.ARG_BOOK_ID)?.let { engine.reload(it) }
                 LectorCommands.UNLOAD_BOOK -> args.getString(LectorCommands.ARG_BOOK_ID)?.let { engine.unload(it) }
                 LectorCommands.ADD_BOOKMARK -> {
-                    val id = engine.addBookmark() ?: return@future SessionResult(SessionResult.RESULT_ERROR_INVALID_STATE)
+                    val id = engine.addBookmark() ?: return@future SessionResult(SessionError.ERROR_INVALID_STATE)
                     return@future SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(LectorCommands.ARG_BOOKMARK_ID, id) })
                 }
                 LectorCommands.PLAY_FROM -> args.getString(LectorCommands.ARG_BOOK_ID)?.let {
@@ -287,7 +287,7 @@ class PlaybackService : MediaLibraryService() {
                     0 -> sleep.cancel()
                     else -> sleep.setTimer(minutes)
                 }
-                else -> return@future SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED)
+                else -> return@future SessionResult(SessionError.ERROR_NOT_SUPPORTED)
             }
             SessionResult(SessionResult.RESULT_SUCCESS)
         }
@@ -420,6 +420,7 @@ private val HeadsetTypes = setOf(
  * Responder con la app cerrada: el receptor de Media3 arranca el servicio con una pulsación. Apagado,
  * Android no tiene a quién entregarla con el servicio parado.
  */
+@OptIn(UnstableApi::class)
 fun setMediaButtonReceiverEnabled(context: Context, enabled: Boolean) {
     context.packageManager.setComponentEnabledSetting(
         ComponentName(context, MediaButtonReceiver::class.java),

@@ -15,7 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -110,7 +110,7 @@ fun SleepTimerControls(
 ) {
     val c = LectorTheme.colors
     val t = LectorTheme.type
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var picking by remember { mutableStateOf(false) }
     val minutes = state.minutes.takeIf { state.active }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,7 +148,7 @@ fun SleepTimerControls(
             step = 1f,
             range = 1f..180f,
             presets = OtherPresets,
-            format = { context.getString(R.string.minutes_value, it.toInt()) },
+            format = { resources.getString(R.string.minutes_value, it.toInt()) },
             onDone = { onOther(it.toInt()) },
             onDismiss = { picking = false },
         )
