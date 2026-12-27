@@ -183,9 +183,8 @@ fun remapFiles(old: List<BookFile>, new: List<BookFile>): Map<String, String> {
     }
     fun samePath(o: BookFile, n: BookFile) = o.relativePath == n.relativePath
     fun sizesKnown(o: BookFile, n: BookFile) = o.sizeBytes > 0 && n.sizeBytes > 0
-    fun sameDuration(o: BookFile, n: BookFile) = abs(o.durationMs - n.durationMs) <= DurationToleranceMs
     pair { o, n -> samePath(o, n) && if (sizesKnown(o, n)) o.sizeBytes == n.sizeBytes else sameDuration(o, n) }
-    pair { o, n -> sizesKnown(o, n) && o.sizeBytes == n.sizeBytes && sameDuration(o, n) }
+    pair(::sameContent)
     pair { o, n -> samePath(o, n) && sameDuration(o, n) }
     pair { o, n -> o.durationMs > 0 && n.durationMs > 0 && sameDuration(o, n) }
     pair(::samePath)

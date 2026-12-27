@@ -174,10 +174,9 @@ class LibraryScanner(
                 val files = m.detected.parts.mapIndexed { i, part ->
                     BookFile(bookId = book.id, relativePath = part.relativePath, sortIndex = i, durationMs = part.file.meta.durationMs, sizeBytes = part.file.meta.sizeBytes)
                 }
-                // Archivos renombrados: la posición y los marcadores siguen al archivo.
-                val renamed = remapFiles(filesByBook[book.id].orEmpty(), files).filter { (from, to) -> from != to }
-                db.books().upsert(book.copy(positionFile = book.positionFile?.let { renamed[it] ?: it }))
-                if (renamed.isNotEmpty()) followFiles(book.id, renamed)
+                // Archivos renombrados, quitados o devueltos: la posición y los marcadores siguen al suyo.
+                val moves = FileMoves(filesByBook[book.id].orEmpty(), files)
+                db.books().upsert(if (m.existing != null && moves.changed) followFiles(book, moves) else book)
                 db.books().deleteFiles(book.id)
                 m.detected.parts.forEachIndexed { i, part ->
                     val meta = part.file.meta
@@ -203,13 +202,15 @@ class LibraryScanner(
             for (old in result.missing) {
                 val moves = regroup(baseFolder(old), db.books().files(old.id).map { it.relativePath }, placements)
                 val marks = db.bookmarks().forBook(old.id)
-                // Un marcador sin sitio (su archivo no está en el libro) impediría borrarlo: queda inaccesible.
-                if (moves == null || marks.any { it.file !in moves }) {
+                if (moves == null) {
                     inaccessible += old.id
                     continue
                 }
+                // Lo de un archivo que ya no estaba en el libro va al que se queda con más archivos suyos.
+                val heir = moves.values.groupingBy { it.bookId }.eachCount().maxBy { it.value }.key
+                fun placeOf(ref: String) = moves[ref] ?: Placement(heir, if (isDetached(ref)) ref else "/0/0/$ref")
                 for (mark in marks) {
-                    val to = moves.getValue(mark.file)
+                    val to = placeOf(mark.file)
                     if (mark.kind == BookmarkKind.PAUSE) db.bookmarks().replacePauseMarker(mark.copy(bookId = to.bookId, file = to.relativePath))
                     else db.bookmarks().upsert(mark.copy(bookId = to.bookId, file = to.relativePath))
                 }
@@ -221,7 +222,7 @@ class LibraryScanner(
                     memories += SegmentPosition(to.bookId, to.relativePath, segmentStart(chaptersAt[to].orEmpty(), old.positionMs), old.positionMs, at)
                 }
                 db.segmentPositions().forBook(old.id).forEach { m ->
-                    moves[m.file]?.let { memories += m.copy(bookId = it.bookId, file = it.relativePath) }
+                    placeOf(m.file).let { memories += m.copy(bookId = it.bookId, file = it.relativePath) }
                 }
                 moves.values.map { it.bookId }.distinct().forEach { sources.getOrPut(it) { mutableListOf() } += old }
                 db.books().delete(old.id)
@@ -231,7 +232,7 @@ class LibraryScanner(
                 val newest = list.groupBy { it.file to it.startMs }.values.map { it.maxBy(SegmentPosition::updatedAt) }
                     .filter { id in created || it.updatedAt > (db.segmentPositions().forBook(id).firstOrNull { e -> e.file == it.file && e.startMs == it.startMs }?.updatedAt ?: 0) }
                 // Un libro creado sin posición (deshacer una unión) empieza en la más reciente.
-                val start = if (id in created && book.positionFile == null) newest.maxByOrNull { it.updatedAt } else null
+                val start = if (id in created && book.positionFile == null) newest.filterNot { isDetached(it.file) }.maxByOrNull { it.updatedAt } else null
                 if (start != null) db.books().movePosition(id, start.file, start.positionMs, start.updatedAt)
                 val file = start?.file ?: book.positionFile
                 val ms = start?.positionMs ?: book.positionMs
@@ -259,18 +260,30 @@ class LibraryScanner(
         _state.value = ScanState(found = result.matches.size, finishedAt = System.currentTimeMillis())
     }
 
-    /** Marcadores y posiciones por tramo del libro, a las rutas nuevas de sus archivos ([renamed]: antigua → nueva). */
-    private suspend fun followFiles(bookId: String, renamed: Map<String, String>) {
-        db.bookmarks().forBook(bookId).forEach { mark -> renamed[mark.file]?.let { db.bookmarks().setFile(mark.id, it) } }
-        // Todas fuera y dentro otra vez: al renumerar, el nombre nuevo de una es el antiguo de otra.
-        val segments = db.segmentPositions().forBook(bookId)
-        db.segmentPositions().clear(bookId)
-        val taken = renamed.values.toSet()
-        segments.forEach { s ->
-            val to = renamed[s.file]
-            if (to != null) db.segmentPositions().save(s.copy(file = to))
-            else if (s.file !in taken) db.segmentPositions().save(s)
+    /** Marcadores y posiciones por tramo del libro, a donde están ahora sus archivos. Devuelve el libro con su posición al día. */
+    private suspend fun followFiles(book: Book, moves: FileMoves): Book {
+        val marks = db.bookmarks().forBook(book.id)
+        val segments = db.segmentPositions().forBook(book.id)
+        val refs = moves.follow((marks.map { it.file } + segments.map { it.file }).toSet())
+        marks.forEach { mark -> refs[mark.file]?.let { db.bookmarks().setFile(mark.id, it) } }
+        // Vuelve el archivo donde estaba la posición y no se ha escuchado desde entonces: vuelve también ella.
+        val back = segments.firstOrNull { isDetached(it.file) && it.file in refs && it.updatedAt == book.positionUpdatedAt }
+        val file = book.positionFile
+        val place = when {
+            back != null -> FilePlace(refs.getValue(back.file), back.positionMs)
+            file != null -> moves.place(file, book.positionMs)
+            else -> null
         }
+        val behind = if (back != null || file == null) null else {
+            val fileId = db.books().files(book.id).firstOrNull { it.relativePath == file }?.id
+            val starts = db.books().chapters(book.id).filter { it.fileId == fileId }.map { it.startMs }
+            moves.leftBehind(book.id, file, book.positionMs, book.positionUpdatedAt ?: 0, starts)
+        }
+        // Todas fuera y dentro otra vez: al renumerar, el nombre nuevo de una es el antiguo de otra.
+        db.segmentPositions().clear(book.id)
+        segments.filter { it != back }.forEach { s -> db.segmentPositions().save(s.copy(file = refs[s.file] ?: s.file)) }
+        behind?.let { db.segmentPositions().save(it) }
+        return if (place == null) book else book.copy(positionFile = place.file, positionMs = place.ms)
     }
 
     private suspend fun walk(

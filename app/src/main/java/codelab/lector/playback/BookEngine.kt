@@ -19,9 +19,10 @@ import codelab.lector.data.db.playable
 import codelab.lector.data.settings.PlaybackSettings
 import codelab.lector.data.settings.PlaybackSettingsRepository
 import codelab.lector.library.CoverStore
+import codelab.lector.library.FileMoves
+import codelab.lector.library.FilePlace
 import codelab.lector.library.bookWithFile
 import codelab.lector.library.normalizePath
-import codelab.lector.library.remapFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -62,6 +63,11 @@ class BookEngine(
     private var lastSaveAt = 0L
     /** La posición que ya está en la base: guardarla otra vez solo la haría parecer más reciente. */
     private var stored: FilePosition? = null
+    /** Última vez que se guardó la posición de este libro; 0 si aún no. */
+    private var savedAt = 0L
+    private var saving: Job? = null
+    /** Una búsqueda ha terminado y el libro se está pasando a sus archivos de ahora. */
+    private var following = false
     private var globalSound = SoundSettings()
     /** Posición guardada de cada tramo, en ms de su archivo (design.md › Reproducción). */
     private val memory = mutableMapOf<SegmentKey, Long>()
@@ -138,6 +144,7 @@ class BookEngine(
 
         val segment = timeline.segments.getOrNull(timeline.segmentIndexAt(timeline.toBook(start)))
         stored = start
+        savedAt = 0
         exo.setMediaItems(fs.indices.map { mediaItem(it, segment) }, start.index, start.ms)
         exo.setPlaybackSpeed(b.speed.coerceIn(MinSpeed, MaxSpeed))
         exo.skipSilenceEnabled = b.skipSilence
@@ -305,7 +312,16 @@ class BookEngine(
      * clase), pasa al libro que tiene ahora su archivo, en el mismo punto y sonando si sonaba. Si existe
      * pero su carpeta o sus archivos cambiaron de nombre, lo recarga igual.
      */
-    suspend fun followScan() = opening.withLock { follow() }
+    suspend fun followScan() = opening.withLock {
+        // Hasta volver a abrir el libro no se guarda nada: sería con los nombres antiguos.
+        following = true
+        try {
+            saving?.join()
+            follow()
+        } finally {
+            following = false
+        }
+    }
 
     private suspend fun follow() {
         val b = book ?: return
@@ -324,12 +340,22 @@ class BookEngine(
         if (!now.playable) return
         val fs = db.books().files(now.id)
         if (baseDirOf(now, fs) == baseDir && fs.map { it.relativePath } == files.map { it.relativePath }) return
-        val file = files.getOrNull(exo.currentMediaItemIndex)?.relativePath?.let { remapFiles(files, fs)[it] }
-        if (file != null) {
-            // En pausa, la guardada ya vale, salvo si se guardó con el nombre antiguo durante la búsqueda.
-            if (exo.playWhenReady) db.books().savePosition(now.id, file, exo.currentPosition, System.currentTimeMillis())
-            else if (fs.none { it.relativePath == now.positionFile }) {
-                db.books().movePosition(now.id, file, exo.currentPosition, now.positionUpdatedAt ?: System.currentTimeMillis())
+        val index = exo.currentMediaItemIndex
+        val ms = exo.currentPosition
+        val file = files.getOrNull(index)?.relativePath
+        val moves = FileMoves(files, fs)
+        val place = file?.let { moves.place(it, ms) }
+        if (file != null && place != null) {
+            // En pausa, la búsqueda ya ha movido la guardada, salvo si se guardó mientras buscaba: con el
+            // nombre antiguo, o antes de que la búsqueda escribiera la que había leído.
+            val oldName = FilePlace(file, ms) == FilePlace(now.positionFile.orEmpty(), now.positionMs) && place != FilePlace(file, ms)
+            val overwritten = savedAt > (now.positionUpdatedAt ?: 0)
+            if (exo.playWhenReady || oldName || overwritten) {
+                val at = if (exo.playWhenReady) System.currentTimeMillis() else maxOf(savedAt, now.positionUpdatedAt ?: 0)
+                val starts = timeline.files[index].chapters.map { it.startMs }
+                moves.leftBehind(now.id, file, ms, at, starts)?.let { db.segmentPositions().save(it) }
+                if (exo.playWhenReady) db.books().savePosition(now.id, place.file, place.ms, at)
+                else db.books().movePosition(now.id, place.file, place.ms, at)
             }
         }
         reopen(now.id)
@@ -482,7 +508,7 @@ class BookEngine(
     /** Guarda la posición actual si ha cambiado. La escritura va en [appScope] para que termine aunque el servicio se cierre. */
     fun save() {
         val b = book ?: return
-        if (exo.mediaItemCount == 0) return
+        if (following || exo.mediaItemCount == 0) return
         val index = exo.currentMediaItemIndex
         val file = files.getOrNull(index)?.relativePath ?: return
         val ms = exo.currentPosition
@@ -491,7 +517,8 @@ class BookEngine(
         val at = FilePosition(index, ms)
         if (at == stored) return
         stored = at
-        appScope.launch { db.books().savePosition(b.id, file, ms, now) }
+        savedAt = now
+        saving = appScope.launch { db.books().savePosition(b.id, file, ms, now) }
     }
 
     // ---- Posición por tramo ----

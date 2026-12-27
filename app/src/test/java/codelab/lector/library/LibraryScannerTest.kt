@@ -4,6 +4,8 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import codelab.lector.data.db.Book
 import codelab.lector.data.db.Bookmark
+import codelab.lector.data.db.Correction
+import codelab.lector.data.db.CorrectionType
 import codelab.lector.data.db.FileMeta
 import codelab.lector.data.db.FolderRule
 import codelab.lector.data.db.LectorDatabase
@@ -152,6 +154,22 @@ class LibraryScannerTest {
         rename("Libro/02.mp3", "Libro/Cap 02.mp3")
         scan()
         assertPlace(book.id, "Cap 02.mp3")
+    }
+
+    @Test
+    fun aBookmarkOfALostFileDoesNotBlockSplitting() = runBlocking {
+        audio("Libro/01.mp3", 100)
+        audio("Libro/02.mp3", 200)
+        audio("Libro/03.mp3", 300)
+        val book = started("03.mp3")
+        db.bookmarks().upsert(Bookmark("lost", book.id, "/400/400000/04.mp3", 1_000, createdAt = 1, updatedAt = 1))
+        db.corrections().insert(Correction(type = CorrectionType.SPLIT, identityKeys = listOf(book.identityKey), splitStartFiles = listOf("02.mp3"), createdAt = 1, label = ""))
+        scan()
+        val pieces = db.books().all().associateBy { b -> db.books().files(b.id).size }
+        assertEquals(setOf(1, 2), pieces.keys)
+        assertTrue(pieces.values.none { it.inaccessible })
+        // Va con el trozo que se queda con más archivos, apartado como estaba.
+        assertEquals(pieces.getValue(2).id to "/400/400000/04.mp3", db.bookmarks().get("lost")!!.let { it.bookId to it.file })
     }
 
     @Test
