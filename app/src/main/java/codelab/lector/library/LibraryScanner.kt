@@ -77,6 +77,7 @@ class LibraryScanner(
         }
         scope.launch(Dispatchers.IO) {
             runCatching { scan(full, quiet) }.onFailure { e ->
+                Log.w(LogTag, "scan failed", e)
                 _state.update { it.copy(running = false, currentFolder = null, error = e.message ?: e.toString()) }
             }
         }.also { job = it }

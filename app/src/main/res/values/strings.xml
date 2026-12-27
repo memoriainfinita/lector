@@ -199,6 +199,7 @@
     <string name="pause_on_unplug">Pause when unplugged</string>
     <string name="resume_on_replug">Resume when plugged back</string>
     <string name="resume_on_replug_note">Within 10 seconds</string>
+    <string name="scan_failed">The search could not be completed</string>
     <string name="rescan_books">Search for books again</string>
     <string name="show_covers">Show covers</string>
     <string name="manage_tags_note">Rename, merge and delete</string>

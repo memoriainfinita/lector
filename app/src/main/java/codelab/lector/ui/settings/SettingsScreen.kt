@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,7 @@ fun SettingsScreen(
     onData: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val c = LectorTheme.colors
     val playback by viewModel.playback.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
@@ -84,7 +86,7 @@ fun SettingsScreen(
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     var picker by remember { mutableStateOf<Picker?>(null) }
     val aboutTaps = remember { AboutTaps() }
-    val seconds = { v: Float -> context.getString(R.string.seconds_value, v.toInt()) }
+    val seconds = { v: Float -> resources.getString(R.string.seconds_value, v.toInt()) }
 
     SettingsPage(stringResource(R.string.settings), onBack) {
         SectionHeader(stringResource(R.string.settings_playback))
@@ -132,7 +134,11 @@ fun SettingsScreen(
         LinkRow(stringResource(R.string.library_folders), onLibrary, note = foldersSummary(folders))
         SettingRow(
             stringResource(R.string.rescan_books),
-            note = if (scan.running && !scan.quiet) stringResource(R.string.scanning_found, scan.found) else null,
+            note = when {
+                scan.running && !scan.quiet -> stringResource(R.string.scanning_found, scan.found)
+                scan.error != null -> stringResource(R.string.scan_failed)
+                else -> null
+            },
             enabled = !(scan.running && !scan.quiet),
             onClick = viewModel::rescan,
         ) {

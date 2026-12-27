@@ -116,6 +116,7 @@ fun LibrarySettingsScreen(viewModel: LibrarySettingsViewModel, onBack: () -> Uni
             stringResource(R.string.rescan_books),
             note = when {
                 scanning -> stringResource(R.string.scanning_found, scan.found)
+                scan.error != null -> stringResource(R.string.scan_failed)
                 last != null -> stringResource(
                     R.string.last_scan,
                     DateUtils.formatDateTime(context, last.at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH),

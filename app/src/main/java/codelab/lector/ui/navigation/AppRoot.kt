@@ -1,5 +1,6 @@
 package codelab.lector.ui.navigation
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,6 +90,7 @@ import codelab.lector.ui.settings.SettingsScreen
 import codelab.lector.ui.settings.SettingsViewModel
 import codelab.lector.ui.settings.SleepSettingsScreen
 import codelab.lector.ui.settings.SoundSettingsScreen
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -193,6 +195,12 @@ private fun MainScreen(openPlayer: Flow<Unit>, startWithPlayer: Boolean, onReady
             scanned = true
             app.scanner.start(quiet = true)
         }
+    }
+    // Una búsqueda que falla avisa; la discreta solo lo deja en Ajustes. La primera es el estado que ya había.
+    val context = LocalContext.current
+    val scanFailed = stringResource(R.string.scan_failed)
+    LaunchedEffect(scanFailed) {
+        app.scanner.state.drop(1).collect { if (it.error != null && !it.quiet) Toast.makeText(context, scanFailed, Toast.LENGTH_LONG).show() }
     }
     // Ajustes › Reproducir al abrir la app: una vez por apertura, cuando el último libro está cargado.
     var autoPlayChecked by rememberSaveable { mutableStateOf(false) }
