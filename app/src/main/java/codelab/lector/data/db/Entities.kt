@@ -54,6 +54,10 @@ data class Book(
     val unsupportedFormat: String? = null,
 )
 
+/** Sin empezar y sin nada propio del usuario, aparte de sus marcadores. */
+val Book.isBlank: Boolean
+    get() = positionFile == null && positionUpdatedAt == null && lastPlayedAt == null && !finished && customName == null && !ownSound
+
 /** Se puede reproducir: tiene sus archivos y su formato se admite. */
 val Book.playable: Boolean get() = !inaccessible && !removed && unsupportedFormat == null
 

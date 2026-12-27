@@ -74,10 +74,13 @@ private fun split(books: List<DetectedBook>, key: String?, startFiles: List<Stri
  * solo las que cambian. Se reconocen por los archivos (nombre y tamaño) de los libros que salieron de ellas
  * ([books] y [files], la base): al unir, los libros detectados que juntos tienen exactamente esos archivos, en
  * su orden; al separar, el que los tiene todos. Las firmas que salen de una corrección cambiada (libro unido,
- * trozos) pasan a las siguientes. Si los archivos no están todos, o el resultado ya no está en la base (cadenas
- * de correcciones), la corrección queda como está.
+ * trozos) pasan a las siguientes. Si han perdido o ganado archivos, por los que conservan en su carpeta; los
+ * trozos empiezan entonces en el primer archivo que les queda. Si no se reconocen, o el resultado ya no está en
+ * la base (cadenas de correcciones), la corrección queda como está. [blank]: como en [reconcile].
  */
-fun followCorrections(raw: List<DetectedBook>, corrections: List<Correction>, books: List<Book>, files: Map<String, List<BookFile>>): List<Correction> {
+fun followCorrections(
+    raw: List<DetectedBook>, corrections: List<Correction>, books: List<Book>, files: Map<String, List<BookFile>>, blank: Set<String> = emptySet(),
+): List<Correction> {
     fun entriesOf(fs: List<BookFile>) = fs.sortedBy { it.sortIndex }.map { it.relativePath.substringAfterLast('/') to it.sizeBytes }
     fun DetectedBook.entries() = parts.map { it.file.name to it.file.meta.sizeBytes }
     fun mergedKey(keys: List<String>) = sha256("merge\n" + keys.joinToString("\n"))
@@ -112,6 +115,12 @@ fun followCorrections(raw: List<DetectedBook>, corrections: List<Correction>, bo
                     CorrectionType.SPLIT -> candidates.singleOrNull { it.contentKey() == contentKey(wanted) }?.let { listOf(it.identityKey) }
                 }
                 if (found != null) current = current.copy(identityKeys = found)
+                else {
+                    // Los duplicados que salieron al perder un archivo no son otros libros.
+                    val ignore = if (results.any { it.inaccessible }) books.filter { it.id in blank }.map { it.identityKey }.toSet() else emptySet()
+                    val near = detected.filter { it.identityKey in current.identityKeys || it.identityKey !in known || it.identityKey in ignore }
+                    current = followByRemaining(current, near, results, files) ?: current
+                }
             }
         }
         if (current.identityKeys != c.identityKeys) {
@@ -120,8 +129,14 @@ fun followCorrections(raw: List<DetectedBook>, corrections: List<Correction>, bo
                 CorrectionType.MERGE -> renamed[mergedKey(c.identityKeys)] = mergedKey(current.identityKeys)
                 CorrectionType.SPLIT -> {
                     val book = detected.firstOrNull { it.identityKey == current.identityKeys.first() }
-                    (listOfNotNull(book?.parts?.firstOrNull()?.relativePath) + c.splitStartFiles).forEach { f ->
-                        renamed[pieceKey(c.identityKeys.first(), f)] = pieceKey(current.identityKeys.first(), f)
+                    val first = book?.parts?.firstOrNull()?.relativePath
+                    // Los trozos, en orden, con el archivo en que empezaban y en el que empiezan.
+                    val before = books.filter { b -> files[b.id]?.minByOrNull { it.sortIndex }?.let { b.identityKey == pieceKey(c.identityKeys.first(), it.relativePath) } == true }
+                        .flatMap { files[it.id].orEmpty() }
+                    val moves = if (book == null) emptyMap() else remapFiles(before, book.toFiles(""))
+                    (listOfNotNull(first) + c.splitStartFiles).forEach { f ->
+                        val to = moves[f]?.takeIf { it == first || it in current.splitStartFiles } ?: f
+                        renamed[pieceKey(c.identityKeys.first(), f)] = pieceKey(current.identityKeys.first(), to)
                     }
                 }
             }
@@ -129,6 +144,40 @@ fun followCorrections(raw: List<DetectedBook>, corrections: List<Correction>, bo
         detected = applyCorrections(detected, listOf(current))
     }
     return changed
+}
+
+/**
+ * [c] con las firmas de sus libros cuando han perdido o ganado archivos. [results]: los libros que salieron de
+ * ella. Cada parte es el candidato que conserva alguno de sus archivos en la misma carpeta. Null si no se
+ * reconocen dos partes al unir, o el libro o dos trozos al separar.
+ */
+private fun followByRemaining(c: Correction, candidates: List<DetectedBook>, results: List<Book>, files: Map<String, List<BookFile>>): Correction? {
+    class Origin(val book: Book, val file: BookFile, val folder: String)
+    val origins = results.flatMap { b ->
+        val group = FileGroup(baseFolder(b), files[b.id].orEmpty().sortedBy { it.sortIndex })
+        group.files.mapIndexed { i, f -> Origin(b, f, group.folders[i]) }
+    }
+    // Por candidato: archivo suyo → de dónde viene.
+    val kept = candidates.associateWith { d ->
+        val free = origins.toMutableList()
+        val placed = d.group()
+        placed.files.mapIndexedNotNull { i, f ->
+            val same = free.filter { it.folder == placed.folders[i] && sameContent(it.file, f) }
+            (same.firstOrNull { it.file.relativePath == f.relativePath } ?: same.firstOrNull())?.also { free.remove(it) }?.let { f to it }
+        }
+    }.filterValues { it.isNotEmpty() }
+    return when (c.type) {
+        CorrectionType.MERGE -> {
+            val members = kept.entries.sortedBy { (_, pairs) -> pairs.minOf { (_, o) -> origins.indexOf(o) } }.map { it.key.identityKey }
+            if (members.size < 2) null else c.copy(identityKeys = members)
+        }
+        CorrectionType.SPLIT -> {
+            val (book, pairs) = kept.entries.singleOrNull() ?: return null
+            // Primer archivo que le queda a cada trozo, en el orden del libro; el del principio no se guarda.
+            val starts = pairs.distinctBy { (_, o) -> o.book.id }.map { (f, _) -> f.relativePath }
+            if (starts.size < 2) null else c.copy(identityKeys = listOf(book.identityKey), splitStartFiles = starts.drop(1))
+        }
+    }
 }
 
 private fun relativeTo(base: String, path: String): String =
@@ -196,7 +245,15 @@ fun segmentStart(chapters: List<ChapterInfo>, ms: Long): Long = chapters.lastOrN
 
 data class Match(val detected: DetectedBook, val existing: Book?)
 
-data class Reconciliation(val matches: List<Match>, val missing: List<Book>)
+/** [replaced]: duplicados sin empezar cuyo sitio toma el libro de siempre. */
+data class Reconciliation(val matches: List<Match>, val missing: List<Book>, val replaced: List<Book> = emptyList())
+
+/** Los archivos de un libro detectado, como los guardaría la base. */
+fun DetectedBook.toFiles(bookId: String): List<BookFile> = parts.mapIndexed { i, part ->
+    BookFile(bookId = bookId, relativePath = part.relativePath, sortIndex = i, durationMs = part.file.meta.durationMs, sizeBytes = part.file.meta.sizeBytes)
+}
+
+private fun DetectedBook.group() = FileGroup(folderPath, toFiles(""))
 
 /**
  * Huella del contenido: nombre y tamaño de cada archivo, sin carpetas. No cambia al mover el libro ni al
@@ -210,11 +267,17 @@ fun DetectedBook.contentKey(): String? = contentKey(parts.map { it.file.name to 
 
 /**
  * Por firma entre todos los libros (uno movido desde una carpeta quitada se reconecta); si no, por
- * contenido ([contents]: id del libro → [contentKey]) también entre todos; si no, por duración ±1 s
+ * contenido ([contents]: id del libro → [contentKey]) también entre todos; si no, por los archivos que
+ * conserva ([files], la base; [partialMatches]); si no, por duración ±1 s
  * entre los que no han aparecido, solo si las dos se conocen (mayores que 0). Solo los de [folders] entran por duración y quedan como perdidos:
  * los de una carpeta quitada no se tocan.
+ *
+ * [blank]: libros sin empezar y sin notas. Uno así cede su sitio a un libro perdido de la misma carpeta que
+ * conserva archivos en él: es el duplicado que salía al borrar un archivo.
  */
-fun reconcile(detected: List<DetectedBook>, existing: List<Book>, folders: List<String>, contents: Map<String, String> = emptyMap()): Reconciliation {
+fun reconcile(detected: List<DetectedBook>, existing: List<Book>, folders: List<String>, contents: Map<String, String> = emptyMap(),
+    files: Map<String, List<BookFile>> = emptyMap(), blank: Set<String> = emptySet(),
+): Reconciliation {
     val unmatched = existing.toMutableList()
     val byIdentity = detected.associateWith { d ->
         unmatched.firstOrNull { it.identityKey == d.identityKey }?.also { unmatched.remove(it) }
@@ -223,16 +286,34 @@ fun reconcile(detected: List<DetectedBook>, existing: List<Book>, folders: List<
     val byContent = detected.filter { byIdentity[it] == null }.associateWith { d ->
         d.contentKey()?.let { key -> unmatched.firstOrNull { contents[it.id] == key }?.also { unmatched.remove(it) } }
     }
+    val replaced = mutableListOf<Book>()
+    val byFiles = mutableMapOf<DetectedBook, Book>()
+    if (unmatched.isNotEmpty()) {
+        val held = detected.associateWith { byIdentity[it] ?: byContent[it] }
+        val news = detected.filter { d -> held[d]?.let { it.id in blank } ?: true }
+        val olds = unmatched.toList()
+        val partial = partialMatches(olds.map { FileGroup(baseFolder(it), files[it.id].orEmpty()) }, news.map { it.group() }) { o, other ->
+            olds[o].inaccessible && olds[o].id !in blank && olds[other].id in blank
+        }
+        for ((n, match) in partial) {
+            val book = olds[match.old]
+            val holder = held[news[n]]
+            if (holder != null && !(match.inPlace && book.inaccessible && book.id !in blank)) continue
+            byFiles[news[n]] = book
+            replaced += listOfNotNull(holder) + match.absorbed.map { olds[it] }
+        }
+        unmatched.removeAll(byFiles.values.toSet() + replaced)
+    }
     unmatched.retainAll { book -> folders.any { isInside(book.path, it) } }
     val matches = detected.map { d ->
         // Sin duración (formato no admitido, archivo sin leer) no hay con qué comparar.
-        val found = byIdentity[d] ?: byContent[d] ?: unmatched
+        val found = byFiles[d] ?: byIdentity[d] ?: byContent[d] ?: unmatched
             .filter { d.durationMs > 0 && it.totalDurationMs > 0 && abs(it.totalDurationMs - d.durationMs) <= DurationToleranceMs }
             .minByOrNull { abs(it.totalDurationMs - d.durationMs) }
             ?.also { unmatched.remove(it) }
         Match(d, found)
     }
-    return Reconciliation(matches, unmatched)
+    return Reconciliation(matches, unmatched, replaced)
 }
 
 /**

@@ -10,6 +10,7 @@ import codelab.lector.data.db.CoverSource
 import codelab.lector.data.db.FileMeta
 import codelab.lector.data.db.LectorDatabase
 import codelab.lector.data.db.SegmentPosition
+import codelab.lector.data.db.isBlank
 import androidx.room3.withWriteTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -154,12 +156,14 @@ class LibraryScanner(
         }
         val raw = trees.flatMap { detectBooks(it, rules) }
         // Unir y separar siguen a sus libros si se movieron.
-        val followed = followCorrections(raw, db.corrections().all(), existing, filesByBook)
+        val noted = db.bookmarks().observeAll().first().map { it.bookId }.toSet()
+        val blank = existing.filter { it.isBlank && it.id !in noted }.map { it.id }.toSet()
+        val followed = followCorrections(raw, db.corrections().all(), existing, filesByBook, blank)
         if (followed.isNotEmpty()) db.withWriteTransaction { followed.forEach { db.corrections().replace(it) } }
         val detected = applyCorrections(raw, db.corrections().all())
         val contents = filesByBook
             .mapNotNull { (id, files) -> contentKey(files.map { it.relativePath to it.sizeBytes })?.let { id to it } }.toMap()
-        val result = reconcile(detected, existing, folders, contents)
+        val result = reconcile(detected, existing, folders, contents, filesByBook, blank)
         val now = System.currentTimeMillis()
         val written = mutableListOf<Pair<String, DetectedBook>>()
         val created = mutableSetOf<String>()
@@ -171,9 +175,7 @@ class LibraryScanner(
                     else -> CoverSource.NONE
                 }
                 val book = m.detected.toBook(m.existing, now, { UUID.randomUUID().toString() }, newBookSpeed(), source)
-                val files = m.detected.parts.mapIndexed { i, part ->
-                    BookFile(bookId = book.id, relativePath = part.relativePath, sortIndex = i, durationMs = part.file.meta.durationMs, sizeBytes = part.file.meta.sizeBytes)
-                }
+                val files = m.detected.toFiles(book.id)
                 // Archivos renombrados, quitados o devueltos: la posición y los marcadores siguen al suyo.
                 val moves = FileMoves(filesByBook[book.id].orEmpty(), files)
                 db.books().upsert(if (m.existing != null && moves.changed) followFiles(book, moves) else book)
@@ -199,7 +201,11 @@ class LibraryScanner(
             val inaccessible = mutableListOf<String>()
             // Libros antiguos de los que viene cada libro, para pasarle sus ajustes.
             val sources = mutableMapOf<String, MutableList<Book>>()
-            for (old in result.missing) {
+            // Un duplicado que ya no está sin empezar (escuchado mientras se buscaba) pasa lo suyo como los demás.
+            val (blanks, started) = result.replaced.mapNotNull { db.books().get(it.id) }
+                .partition { it.isBlank && db.bookmarks().forBook(it.id).isEmpty() }
+            blanks.forEach { db.books().delete(it.id) }
+            for (old in result.missing + started) {
                 val moves = regroup(baseFolder(old), db.books().files(old.id).map { it.relativePath }, placements)
                 val marks = db.bookmarks().forBook(old.id)
                 if (moves == null) {

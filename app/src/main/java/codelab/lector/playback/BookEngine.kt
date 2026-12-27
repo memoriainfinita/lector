@@ -331,7 +331,10 @@ class BookEngine(
         val file = files.getOrNull(exo.currentMediaItemIndex)
         val to = if (dir != null && file != null) bookWithFile(db, normalizePath("${dir.path}/${file.relativePath}")) else null
         if (to == null) return drop()
-        db.books().savePosition(to.bookId, to.relativePath, exo.currentPosition, System.currentTimeMillis())
+        // Sin haberse movido, la búsqueda ya ha dejado la buena (un duplicado sin empezar no pisa la del libro).
+        if (stored != FilePosition(exo.currentMediaItemIndex, exo.currentPosition)) {
+            db.books().savePosition(to.bookId, to.relativePath, exo.currentPosition, System.currentTimeMillis())
+        }
         reopen(to.bookId)
     }
 
