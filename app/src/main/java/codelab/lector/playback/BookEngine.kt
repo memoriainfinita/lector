@@ -28,6 +28,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
@@ -63,6 +65,8 @@ class BookEngine(
     private val memory = mutableMapOf<SegmentKey, Long>()
     /** El último cambio de posición fue un salto: un cambio de tramo no es paso natural. */
     private var seeked = false
+    /** Abrir lee la base antes de cambiar de libro: de uno en uno, o dos a la vez mezclarían sus archivos. */
+    private val opening = Mutex()
 
     val loaded: Boolean get() = book != null
     val bookId: String? get() = book?.id
@@ -91,11 +95,11 @@ class BookEngine(
 
     // ---- Abrir ----
 
-    suspend fun open(bookId: String, play: Boolean) {
-        if (book?.id == bookId) {
-            if (play) play()
-            return
-        }
+    suspend fun open(bookId: String, play: Boolean) = opening.withLock {
+        if (book?.id != bookId) load(bookId, play) else if (play) play()
+    }
+
+    private suspend fun load(bookId: String, play: Boolean) {
         save()
         val b = db.books().get(bookId) ?: return holder.fail(PlaybackError.Failed("book not found"))
         // La Biblioteca no lo ofrece; esto cubre lo que llegue por otro camino (un marcador, el coche).
@@ -108,6 +112,8 @@ class BookEngine(
         }
         if (b.inaccessible) db.books().setInaccessible(b.id, false)
         val chapters = db.books().chapters(bookId).groupBy { it.fileId }
+        val saved = db.segmentPositions().forBook(bookId)
+        // Desde aquí hasta tener los archivos puestos, sin esperas: nada ve el libro a medio cambiar.
         timeline = BookTimeline(
             fs.map { f ->
                 TimelineFile(f.relativePath, f.durationMs, chapters[f.id].orEmpty().map { FileChapter(it.title, it.startMs, it.endMs) })
@@ -120,7 +126,7 @@ class BookEngine(
         rewindPending = false
         segmentIndex = -1
         memory.clear()
-        db.segmentPositions().forBook(bookId).forEach { memory[SegmentKey(it.file, it.startMs)] = it.positionMs }
+        saved.forEach { memory[SegmentKey(it.file, it.startMs)] = it.positionMs }
         holder.fail(null)
 
         var start = b.positionFile?.let(timeline::indexOfFile)?.takeIf { it >= 0 }
@@ -279,7 +285,7 @@ class BookEngine(
     }
 
     /** Posición cambiada fuera del motor (importar una copia): vuelve a abrir el libro en ella. */
-    suspend fun reload(bookId: String) {
+    suspend fun reload(bookId: String) = opening.withLock {
         if (book?.id == bookId) reopen(bookId)
     }
 
@@ -294,7 +300,9 @@ class BookEngine(
      * clase), pasa al libro que tiene ahora su archivo, en el mismo punto y sonando si sonaba. Si existe
      * pero su carpeta o sus archivos cambiaron de nombre, lo recarga igual.
      */
-    suspend fun followScan() {
+    suspend fun followScan() = opening.withLock { follow() }
+
+    private suspend fun follow() {
         val b = book ?: return
         val now = db.books().get(b.id)
         if (now != null) return followFiles(now)
@@ -322,11 +330,11 @@ class BookEngine(
         reopen(now.id)
     }
 
-    /** Vuelve a abrir el libro cargado desde la base, sin guardar antes la posición del reproductor. */
+    /** Vuelve a abrir el libro cargado desde la base, sin guardar antes la posición del reproductor. Con [opening] tomado. */
     private suspend fun reopen(bookId: String) {
         val play = exo.playWhenReady
         book = null
-        open(bookId, play)
+        load(bookId, play)
         if (book == null) drop()
     }
 

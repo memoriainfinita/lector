@@ -268,6 +268,7 @@ Aprobado 2026-10-03. Código en `playback/`; pantalla de depuración "LECTOR rep
 - Dos entregas: A (servicio, posición, navegación, acciones, sesión, conexión con la interfaz) y B (velocidad y procesamiento de sonido)
 - `MediaLibraryService` con ExoPlayer; foco de audio; pausa al desconectar el auricular. Todo en el hilo principal (Media3 1.11 lo exige)
 - Libro = lista de reproducción con un elemento por archivo. Capítulos calculados sobre la posición desde la tabla `chapter`, sin cortar el audio. Posición global del libro ↔ archivo + punto
+- Los libros se abren de uno en uno, y lo que se pide recién arrancado el servicio espera a que cargue el último libro (2026-12-27)
 - Posición guardada cada ~5 s sonando, al pausar, al saltar y al cerrar el servicio, con `positionUpdatedAt` y `lastPlayedAt`. Al abrir un libro se restauran posición, velocidad y saltar silencios
 - Saltos ±N s cruzando archivos. Anterior / siguiente: capítulo si el libro tiene capítulos, si no archivo; anterior con más de 3 s vuelve al inicio. Ajustes de salto: segundos por botón, dividir el tiempo por la velocidad, siguiente archivo desde posición distinta de cero
 - Deshacer salto: solo saltos grandes (barra, cambio de capítulo o archivo, ir a un marcador o capítulo). Con saltos encadenados vuelve a la posición previa al primero. Ventana de 10 s, la misma que el aviso (2026-10-05). Pasada, caduca también desde un botón o el auricular (2026-12-27)

@@ -256,10 +256,10 @@ class PlaybackService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> = scope.future {
+            // Recién arrancado (la app, el widget): primero el último libro, o su carga pisaría lo que se pide.
+            restored.await()
             when (customCommand.customAction) {
                 LectorCommands.ACTION -> {
-                    // Desde el widget con el servicio parado: primero el último libro.
-                    restored.await()
                     val call = LectorCommands.readAction(args) ?: LectorCommands.readAction(customCommand.customExtras)
                     call?.let { engine.perform(it) }
                 }
