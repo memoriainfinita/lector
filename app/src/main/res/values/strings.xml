@@ -364,6 +364,7 @@
     <string name="create_tag">Create “%1$s”</string>
     <string name="no_tags_yet">No tags yet. Type one to create it.</string>
     <string name="file_missing">File not in the book</string>
+    <string name="bookmarks_n">Bookmarks (%1$d)</string>
     <string name="clear">Clear</string>
     <string name="apply">Apply</string>
     <string name="untagged">untagged</string>

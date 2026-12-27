@@ -60,6 +60,14 @@ class PlayerViewModel(private val app: AppContainer) : ViewModel() {
         .map { e -> (e as? PlaybackError.Inaccessible)?.let { app.database.books().get(it.bookId) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Marcadores normales del libro sin acceso. */
+    val inaccessibleBookmarks: StateFlow<Int> = inaccessibleBook
+        .flatMapLatest { book ->
+            if (book == null) flowOf(0)
+            else app.database.bookmarks().observeForBook(book.id).map { list -> list.count { it.kind == BookmarkKind.NORMAL } }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val sleep: StateFlow<SleepState> = app.sleep.state
 
     /** Minutos, 0 apaga o [codelab.lector.playback.LectorCommands.SLEEP_CHAPTER_END]. */

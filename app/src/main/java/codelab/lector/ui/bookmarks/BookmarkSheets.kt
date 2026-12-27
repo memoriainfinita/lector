@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import codelab.lector.R
 import codelab.lector.bookmarks.BookmarkRow
+import codelab.lector.bookmarks.lostPlace
 import codelab.lector.bookmarks.BookmarkStore
 import codelab.lector.container
 import codelab.lector.data.db.BookmarkKind
@@ -223,6 +224,10 @@ private fun positionLine(row: BookmarkRow): String? {
     return listOfNotNull(formatDuration(bookMs), row.segmentTitle, row.segmentMs?.let(::formatDuration)).joinToString(" · ")
 }
 
+/** "02 · 34:29 · Archivo fuera del libro". */
+@Composable
+private fun lostLine(row: BookmarkRow): String = listOfNotNull(row.lostPlace, stringResource(R.string.file_missing)).joinToString(" · ")
+
 /**
  * Hoja de marcador (lienzo `Bookmark-Sheet`): crea y edita. Título y nota se guardan al cerrarla, por
  * cualquier camino; los tags, al tocarlos.
@@ -279,7 +284,7 @@ private fun BookmarkSheet(
                         style = t.row.copy(fontWeight = FontWeight.SemiBold),
                         color = c.text,
                     )
-                    val line = row?.let(::positionLine) ?: if (row != null) stringResource(R.string.file_missing) else ""
+                    val line = row?.let { positionLine(it) ?: lostLine(it) }.orEmpty()
                     Text(line, style = t.meta.copy(fontSize = 13.sp), color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (created) {
@@ -662,10 +667,10 @@ internal fun BookmarkItem(
                     }
                 }
                 Text(
-                    row.segmentTitle ?: stringResource(R.string.file_missing),
+                    if (row.lostPlace != null) lostLine(row) else row.segmentTitle.orEmpty(),
                     style = t.meta,
                     color = c.textTertiary,
-                    maxLines = 1,
+                    maxLines = if (row.lostPlace != null) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

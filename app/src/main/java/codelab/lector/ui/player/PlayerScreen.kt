@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -85,6 +86,7 @@ import codelab.lector.ui.components.LocalUndoState
 import codelab.lector.ui.components.PrimaryButton
 import codelab.lector.ui.components.SeekBar
 import codelab.lector.ui.components.SegmentedControl
+import codelab.lector.ui.components.SheetLink
 import codelab.lector.ui.components.TextButton
 import codelab.lector.ui.formatDuration
 import kotlin.math.abs
@@ -113,6 +115,7 @@ fun PlayerScreen(
 ) {
     val playing by viewModel.nowPlaying.collectAsStateWithLifecycle()
     val inaccessible by viewModel.inaccessibleBook.collectAsStateWithLifecycle()
+    val lostBookmarks by viewModel.inaccessibleBookmarks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarkCount.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
@@ -170,7 +173,7 @@ fun PlayerScreen(
                     sleepActive = sleep.active,
                     onSleep = { sheet = PlayerSheet.SLEEP },
                 )
-                lost != null -> InaccessibleLandscape(lost, viewModel.coverPath(lost.id), showCover, viewModel::rescan, { removeLost(lost) })
+                lost != null -> InaccessibleLandscape(lost, lostBookmarks, viewModel.coverPath(lost.id), showCover, viewModel::rescan, { removeLost(lost) })
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -193,7 +196,7 @@ fun PlayerScreen(
                         sleepActive = sleep.active,
                         onSleep = { sheet = PlayerSheet.SLEEP },
                     )
-                    lost != null -> Inaccessible(lost, viewModel.coverPath(lost.id), showCover, viewModel::rescan, { removeLost(lost) })
+                    lost != null -> Inaccessible(lost, lostBookmarks, viewModel.coverPath(lost.id), showCover, viewModel::rescan, { removeLost(lost) })
                 }
             }
         }
@@ -788,7 +791,7 @@ private fun SmallAction(
 
 /** Libro sin acceso: portada atenuada y tarjeta con "Volver a buscar" y "Quitar". */
 @Composable
-private fun ColumnScope.Inaccessible(book: Book, coverPath: String?, showCover: Boolean, onRescan: (String) -> Unit, onRemove: () -> Unit) {
+private fun ColumnScope.Inaccessible(book: Book, bookmarks: Int, coverPath: String?, showCover: Boolean, onRescan: (String) -> Unit, onRemove: () -> Unit) {
     if (showCover) {
         CoverArea(Modifier.weight(1f)) { InaccessibleCover(book, coverPath) }
         InaccessibleHeading(book, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
@@ -797,12 +800,12 @@ private fun ColumnScope.Inaccessible(book: Book, coverPath: String?, showCover: 
             InaccessibleHeading(book, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp))
         }
     }
-    NotFoundCard(book, onRescan, onRemove, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp))
+    NotFoundCard(book, bookmarks, onRescan, onRemove, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp))
 }
 
 /** Libro sin acceso en horizontal: portada atenuada a la izquierda; título y tarjeta a la derecha. */
 @Composable
-private fun InaccessibleLandscape(book: Book, coverPath: String?, showCover: Boolean, onRescan: (String) -> Unit, onRemove: () -> Unit) {
+private fun InaccessibleLandscape(book: Book, bookmarks: Int, coverPath: String?, showCover: Boolean, onRescan: (String) -> Unit, onRemove: () -> Unit) {
     Row(
         Modifier.fillMaxSize().padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -814,7 +817,7 @@ private fun InaccessibleLandscape(book: Book, coverPath: String?, showCover: Boo
         }
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
             InaccessibleHeading(book, Modifier.fillMaxWidth())
-            NotFoundCard(book, onRescan, onRemove, Modifier.padding(top = 16.dp))
+            NotFoundCard(book, bookmarks, onRescan, onRemove, Modifier.padding(top = 16.dp))
         }
     }
 }
@@ -843,9 +846,9 @@ private fun InaccessibleHeading(book: Book, modifier: Modifier) {
     }
 }
 
-/** Tarjeta "No se encuentra el libro" con "Volver a buscar" y "Quitar". */
+/** Tarjeta "No se encuentra el libro" con "Marcadores (n)", si tiene, "Volver a buscar" y "Quitar". */
 @Composable
-private fun NotFoundCard(book: Book, onRescan: (String) -> Unit, onRemove: () -> Unit, modifier: Modifier) {
+private fun NotFoundCard(book: Book, bookmarks: Int, onRescan: (String) -> Unit, onRemove: () -> Unit, modifier: Modifier) {
     val c = LectorTheme.colors
     val t = LectorTheme.type
     Column(
@@ -862,9 +865,20 @@ private fun NotFoundCard(book: Book, onRescan: (String) -> Unit, onRemove: () ->
         }
         Text(stringResource(R.string.book_not_found_body), style = t.body.copy(lineHeight = 21.sp), color = c.textSecondary)
         Text(book.path, style = t.meta, color = c.textTertiary)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextButton(stringResource(R.string.remove), onRemove)
-            PrimaryButton(stringResource(R.string.rescan), { onRescan(book.id) })
+        // Con letra grande, el enlace va en su línea y los botones debajo.
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = if (bookmarks > 0) Arrangement.SpaceBetween else Arrangement.End,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (bookmarks > 0) {
+                val sheets = LocalBookmarkSheets.current
+                SheetLink(stringResource(R.string.bookmarks_n, bookmarks), { sheets.showBook(book.id) })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(stringResource(R.string.remove), onRemove)
+                PrimaryButton(stringResource(R.string.rescan), { onRescan(book.id) })
+            }
         }
     }
 }

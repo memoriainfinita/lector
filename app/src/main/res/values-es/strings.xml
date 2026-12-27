@@ -363,6 +363,7 @@
     <string name="create_tag">Crear «%1$s»</string>
     <string name="no_tags_yet">Aún no hay tags. Escribe uno para crearlo.</string>
     <string name="file_missing">Archivo fuera del libro</string>
+    <string name="bookmarks_n">Marcadores (%1$d)</string>
     <string name="clear">Limpiar</string>
     <string name="apply">Aplicar</string>
     <string name="untagged">sin tag</string>
