@@ -307,7 +307,7 @@ Aprobado 2026-10-06 (lienzo `Sleep-Sheet`, `Settings-Sleep`; Referencia: Voice).
 - Hoja: 20, 30, 35, 40 min y "…" (Elegir valor, 1–180 min, empieza en el último elegido), "Al terminar el capítulo", "Alargar hasta el final del capítulo" (DataStore), "Se pausa en mm:ss" con Apagar, enlace "Horario automático y más". La luna de Escuchando, en acento mientras está activa
 - Automática por horario: apagada por defecto, de 23:00 a 7:00, 30 min. Arranca al empezar a sonar dentro de la franja (que puede cruzar la medianoche)
 - Marcar dónde se pausó (activado): marcador de clase pausa en la posición, solo el último por libro
-- Seguir si muevo el móvil (activado): 30 s tras la pausa, con el acelerómetro y un bloqueo de activación parcial de 30 s; si se mueve, vuelve a sonar con la misma pausa diferida
+- Seguir si muevo el móvil (activado): durante el fundido, que anula sin pausar, y 30 s tras la pausa, con el acelerómetro y un bloqueo de activación parcial de 30 s; si se mueve, vuelve a sonar con la misma pausa diferida
 
 ## Navegación
 
