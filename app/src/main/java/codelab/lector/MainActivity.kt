@@ -1,8 +1,10 @@
 package codelab.lector
 
+import android.app.SearchManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -37,6 +39,9 @@ class MainActivity : AppCompatActivity() {
         // Arranque en frío desde la notificación o el widget: la pila empieza ya con Escuchando, sin
         // un fotograma de la Biblioteca (y su minirreproductor) antes de que suba.
         val startWithPlayer = savedInstanceState == null && intent?.action == ACTION_OPEN_PLAYER
+        // Abierta desde recientes, la intención es la de la otra vez: no se repite.
+        val fromHistory = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) playFromSearch(intent)
         val appearance = container.appearance
         setContent {
             val settings by appearance.settings.collectAsStateWithLifecycle(AppearanceSettings())
@@ -54,6 +59,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun handle(intent: Intent?) {
         if (intent?.action == ACTION_OPEN_PLAYER) openPlayer.trySend(Unit)
+        playFromSearch(intent)
+    }
+
+    /** "Pon … en lector": el asistente lo pide con una intención cuando no lo hace por la sesión. */
+    private fun playFromSearch(intent: Intent?) {
+        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        container.playback.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty())
     }
 
     /** Iconos de la barra de estado según el tema activo. */

@@ -637,7 +637,7 @@ Diseño aprobado 2026-10-07. Sin coche: pruebas con el Desktop Head Unit (DHU).
   - Biblioteca: todos los libros sin los quitados, en el orden guardado de la app. Carpetas de Episodios o Sesiones como carpeta con sus libros dentro. Cuadrícula
   - Marcadores: libros con marcadores, el escuchado más recientemente primero; dentro, sus marcadores normales por posición (como la recopilación sin filtro). Título del marcador, o capítulo y tiempo. Tocar uno: "Escuchar desde aquí"
 - Cada libro con su estado (sin empezar, a medias con porcentaje, terminado). Tocarlo: abre y suena desde su posición
-- Búsqueda por voz o texto con la misma búsqueda de la Biblioteca
+- Búsqueda por voz o texto con la misma búsqueda de la Biblioteca. Fuera del coche, el asistente puede pedirlo con `MEDIA_PLAY_FROM_SEARCH`: la app lo pasa por la misma búsqueda y suena; sin texto ni resultados, el libro cargado (2026-12-27)
 - Portadas por un `ContentProvider` de solo lectura (Android Auto no acepta `file://`). En las listas, según "Mostrar portadas"; sin portada, la de Android Auto por defecto. En el reproductor, según "Portada en la pantalla de bloqueo", como la notificación
 - Reproductor del coche: los huecos de la notificación. Las acciones propias también para el paquete de Android Auto (`com.google.android.projection.gearhead`)
 - Sin Google Play: en el móvil, modo desarrollador de Android Auto y "Fuentes desconocidas"

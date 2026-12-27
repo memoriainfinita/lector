@@ -3,6 +3,7 @@ package codelab.lector.playback
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -81,6 +82,18 @@ class PlaybackConnection(
             putLong(LectorCommands.ARG_BOOK_MS, bookMs)
         },
     )
+
+    /** Pedido por voz al asistente: la misma búsqueda que el coche. Sin texto ni resultados, el libro cargado. */
+    fun playFromSearch(query: String) {
+        scope.launch(Dispatchers.Main.immediate) {
+            val request = MediaItem.RequestMetadata.Builder().setSearchQuery(query).build()
+            controller().run {
+                setMediaItem(MediaItem.Builder().setRequestMetadata(request).build())
+                prepare()
+                play()
+            }
+        }
+    }
 
     /** Ir a un tramo de la lista de capítulos: retoma su posición guardada. */
     fun jumpToSegment(index: Int) = send(LectorCommands.JUMP_TO_SEGMENT, Bundle().apply { putInt(LectorCommands.ARG_SEGMENT, index) })
