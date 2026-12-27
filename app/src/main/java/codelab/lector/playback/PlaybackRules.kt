@@ -9,24 +9,30 @@ import codelab.lector.library.NaturalOrder
 
 /**
  * Deshacer salto. Solo saltos grandes (barra, capítulo o archivo, marcador). Los saltos encadenados
- * dentro de [chainMs] comparten origen: deshacer vuelve a la posición previa al primero.
+ * dentro de [windowMs] comparten origen: deshacer vuelve a la posición previa al primero. Pasado ese
+ * tiempo desde el último, caduca, venga del aviso o de un botón.
  */
-class JumpUndo(private val chainMs: Long = 5_000) {
+class JumpUndo(private val windowMs: Long) {
     var origin: Long? = null
         private set
     var lastJumpAt: Long = 0
         private set
 
     fun onJump(fromBookMs: Long, now: Long) {
-        if (origin == null || now - lastJumpAt > chainMs) origin = fromBookMs
+        if (origin == null || now - lastJumpAt > windowMs) origin = fromBookMs
         lastJumpAt = now
     }
 
-    /** Posición a la que volver; consume el origen. */
-    fun take(): Long? = origin.also { origin = null }
+    /** Posición a la que volver, o null si no hay salto o ya caducó; consume el origen. */
+    fun take(now: Long): Long? = origin.takeIf { now - lastJumpAt <= windowMs + GraceMs }.also { origin = null }
 
     fun clear() {
         origin = null
+    }
+
+    private companion object {
+        /** Lo que tarda en llegar un toque en el aviso justo antes de que se vaya. */
+        const val GraceMs = 500L
     }
 }
 

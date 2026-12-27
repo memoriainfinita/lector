@@ -12,20 +12,29 @@ class PlaybackRulesTest {
 
     @Test
     fun chainedJumpsUndoToPositionBeforeTheFirst() {
-        val undo = JumpUndo(chainMs = 5_000)
+        val undo = JumpUndo(windowMs = 5_000)
         undo.onJump(fromBookMs = 1_000, now = 0)
         undo.onJump(fromBookMs = 50_000, now = 3_000)
         undo.onJump(fromBookMs = 80_000, now = 7_000)
-        assertEquals(1_000L, undo.take())
-        assertNull(undo.take())
+        assertEquals(1_000L, undo.take(now = 8_000))
+        assertNull(undo.take(now = 8_000))
+    }
+
+    @Test
+    fun undoExpiresAfterTheWindow() {
+        val undo = JumpUndo(windowMs = 10_000)
+        undo.onJump(fromBookMs = 1_000, now = 0)
+        assertNull(undo.take(now = 11_000))
+        undo.onJump(fromBookMs = 2_000, now = 20_000)
+        assertEquals(2_000L, undo.take(now = 30_000))
     }
 
     @Test
     fun jumpAfterTheChainWindowStartsANewChain() {
-        val undo = JumpUndo(chainMs = 5_000)
+        val undo = JumpUndo(windowMs = 5_000)
         undo.onJump(fromBookMs = 1_000, now = 0)
         undo.onJump(fromBookMs = 50_000, now = 6_000)
-        assertEquals(50_000L, undo.take())
+        assertEquals(50_000L, undo.take(now = 6_000))
     }
 
     @Test

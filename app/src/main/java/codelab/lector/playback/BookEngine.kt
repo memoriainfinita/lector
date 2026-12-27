@@ -254,7 +254,7 @@ class BookEngine(
     }
 
     fun undoJump() {
-        undo.take()?.let(::seekToBook)
+        undo.take(System.currentTimeMillis())?.let(::seekToBook)
     }
 
     // ---- Menú del libro ----
