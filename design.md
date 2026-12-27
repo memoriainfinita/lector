@@ -523,6 +523,7 @@ Aprobado 2026-10-06 (lienzo `Settings-Data`, `Export-Sheet`, `Onboarding-Permiss
   - Correcciones (unir y separar), por firma: sin ellas los libros unidos o separados no se reconocen en el otro móvil
   - Ajustes de DataStore e idioma de la app, salvo los propios del móvil: último libro, libro en curso y última búsqueda
   - Fuera: carpetas de la biblioteca y clases de carpeta, que son rutas de este móvil
+- Sin copia automática de Google (`allowBackup` desactivado, 2026-12-27): la base lleva las notas del usuario y no sale del móvil si no la exporta
 - Marcadores como texto: abre la hoja Exportar de Marcadores C con todos los marcadores (vista previa, Copiar, Guardar como .txt, Compartir)
 - Elegir copia: selector de Android y resumen previo en la tarjeta del lienzo: marcadores nuevos, ya existentes que se omiten, posiciones más recientes, libros no encontrados aquí; "Importar también los ajustes" apagado por defecto; Cancelar y Combinar
 - Combinar:
