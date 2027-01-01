@@ -1,6 +1,6 @@
 ---
 created: 2026-10-02
-last_updated: 2026-12-27
+last_updated: 2027-01-01
 ---
 
 # LECTOR — state
@@ -15,7 +15,7 @@ Reproductor de audiolibros para Android, clon propio de Simple ABP: mismo minima
 
 - **Retomar por:** repetir en el móvil principal, con copia exportada antes, lo de la auditoría y lo de los libros que pierden archivos, que solo se han visto en el emulador (abajo)
 - App completa: todas las funciones de `design.md` hechas. Registro de cada una y de sus pruebas en `state-history.md` (2026-12-27)
-- Sin publicar desde la v1.0.0: todo lo posterior al 2026-10-10 (`git log`), con la auditoría del 2026-12-26 en local, sin push
+- Sin versión nueva desde la v1.0.0: todo lo posterior al 2026-10-10 (`git log`) está solo en el código, subido el 2027-01-01 por decisión del usuario, sin esperar a la prueba en el móvil principal
 - Auditoría (2026-12-26 y 27, detalle en `design.md`): 128 pruebas en el ordenador y lint sin errores. Probado en el emulador lector_api35, con un libro de 6 mp3 cargado, en pausa y sonando: renombrar archivos, mover su carpeta (sonando), importar una posición con otros nombres de archivo; y deshacer salto dentro y fuera de los 10 s, abrir un libro al arrancar, voz con `MEDIA_PLAY_FROM_SEARCH`, búsqueda que falla. Sin probar: el asistente de verdad y nada en HyperOS
 - Libros que pierden o ganan archivos, marcadores sin su archivo y duplicados (2026-12-27, `design.md` › Escaneo): 152 pruebas en el ordenador y lint sin errores. Probado en el emulador lector_api35 con un libro de 6 mp3: duplicado creado con la versión anterior y juntado con esta; borrar, renumerar y devolver archivos en pausa y sonando; pantallas en vertical, horizontal y letra al 130 %. Solo en pruebas del ordenador: libros unidos y separados, e importar. Sin probar en el móvil: exportar una copia antes, porque la primera búsqueda ya junta duplicados y volver a la versión anterior no lo deshace
 - Easter egg "Tolle, lege" (2026-12-10, `design.md` › Acerca de): siete toques seguidos en Ajustes › Acerca de abren una hoja con el logo pasando tres páginas y la cita de Agustín (Confesiones VIII, 12) con su traducción. Probado en el emulador lector_api35, en inglés y en español, y comprobado por el usuario en el móvil (2026-12-11). Sin publicar: va en la próxima versión
